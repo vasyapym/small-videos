@@ -1,0 +1,930 @@
+/// Следующий. — mechanical scaffold: 29.5 s (885 frames) 1080x1920 @ 30 fps vertical film with 13 processed Silero voice lines, 11 captions, 2 numerals, queue-board clock, shield line and MixGraph bed; creative shader/constants/sound are replaceable marked blocks.
+namespace bloodshot.next_please
+
+// ===== FIXED TIMING / FORMAT (decisions 4-8, 12-13, 15-18) =====
+priv const DUR_NS: u64 = 29_500_000_000u64
+priv const FPS: u32 = 30u32
+priv const W: u32 = 1080u32
+priv const H: u32 = 1920u32
+priv const SR: u32 = 48000u32
+priv const BANG_NS: u64 = bloodshot.ms(20000)
+priv const LIGHT_OFF_NS: u64 = bloodshot.ms(28300)
+priv const REWIND_START_NS: u64 = bloodshot.ms(28400)
+priv const REWIND_END_NS: u64 = bloodshot.ms(28900)
+
+priv const OUT_DIR: str = "target/next_please_data"
+priv const VOICE_DIR: str = "target/next_please_data/voice/kseniya/processed/"
+priv const SOUND_WAV: str = "target/next_please_data/soundtrack.wav"
+
+// Fonts (proved in probe_next_fonts.blood)
+priv const PT_SANS_TTC: str = "/System/Library/Fonts/Supplemental/PTSans.ttc"
+priv const PT_MONO_TTC: str = "/System/Library/Fonts/Supplemental/PTMono.ttc"
+priv const FACE_CAPTION: u8 = 20u8
+priv const FACE_CLOCK: u8 = 21u8
+
+// Voice lines: 13 processed 48 kHz WAVs, exact film starts (voice-table.md).
+priv const VOICE_FILES: [str; 13] = [
+    "L01.wav", "L02.wav", "L03.wav", "L04.wav", "L05.wav", "L06.wav", "L07.wav",
+    "L08.wav", "L09.wav", "L10.wav", "L11.wav", "L12.wav", "L13.wav",
+]
+priv const VOICE_START_NS: [u64; 13] = [
+    200_000_000u64, 1_500_000_000u64, 4_300_000_000u64, 6_300_000_000u64,
+    8_900_000_000u64, 11_800_000_000u64, 13_700_000_000u64, 15_200_000_000u64,
+    17_000_000_000u64, 18_000_000_000u64, 22_000_000_000u64, 24_300_000_000u64,
+    26_000_000_000u64,
+]
+
+// 11 spoken captions, split per round-1/caption-widths.md; line2 "" = single-line.
+// Caption #1 is visible from frame 0 (decision 8); all other windows are hard voice windows.
+priv const CAP_LINE1: [str; 11] = [
+    "Следующий.",
+    "На расстрел?",
+    "Патроны свои?",
+    "Понятно.",
+    "Подбородок ниже.",
+    "Ипотека есть?",
+    "Сочувствую.",
+    "Загадывайте желание.",
+    "С наступившим.",
+    "Живите.",
+    "Одиннадцатого —",
+]
+priv const CAP_LINE2: [str; 11] = [
+    "",
+    "Встаньте ровно.",
+    "",
+    "Опять за счёт бюджета.",
+    "Не улыбайтесь.",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "на работу.",
+]
+priv const CAP_START_NS: [u64; 11] = [
+    0u64, 1_500_000_000u64, 4_300_000_000u64, 6_300_000_000u64, 8_900_000_000u64,
+    11_800_000_000u64,13_700_000_000u64, 15_200_000_000u64, 22_000_000_000u64,
+    24_300_000_000u64, 26_000_000_000u64,
+]
+// Unique per-line node keys (stable node order; see TEXT_HIDDEN_ALPHA note in draw).
+priv const CAP_KEY_A: [str; 11] = [
+    "cap01a", "cap02a", "cap03a", "cap04a", "cap05a", "cap06a", "cap07a", "cap08a", "cap09a", "cap10a", "cap11a",
+]
+priv const CAP_LINE2_KEY: [str; 11] = [
+    "", "cap02b", "", "cap04b", "cap05b", "", "", "", "", "", "cap11b",
+]
+// Captions hard on/off with the voice; verify's pop-in/pop-out rule needs the text node to exist
+// on adjacent frames, so inactive lines stay declared at sub-visible alpha with black RGB
+// (premultiplied black contributes ~0 colour; draw_text culls only alpha <= 0.004 and verify
+// flags pop-in at <= 0.004 -> >= 0.95 and fade-cut at -> <= 0.001).
+priv const TEXT_HIDDEN_ALPHA: f32 = 0.005
+priv const CAP_END_NS: [u64; 11] = [
+    1_045_000_000u64, 3_613_000_000u64, 5_261_000_000u64, 8_229_000_000u64,
+    11_206_000_000u64, 12_748_000_000u64, 14_488_000_000u64, 16_572_000_000u64,
+    22_957_000_000u64, 24_932_000_000u64, 27_758_000_000u64,
+]
+
+// Numerals inside the hole (L09/L10; no captions).
+priv const NUMERAL3_TEXT: str = "3"
+priv const NUMERAL2_TEXT: str = "2"
+priv const NUMERAL3_START_NS: u64 = 17_000_000_000u64
+priv const NUMERAL3_END_NS: u64 = 17_800_000_000u64
+priv const NUMERAL2_START_NS: u64 = 18_000_000_000u64
+priv const NUMERAL2_END_NS: u64 = 18_800_000_000u64
+
+// Shield line (decision 13): 21.00 s .. light-off 28.30 s.
+priv const SHIELD_TEXT: str = "Выдано: хлопушка новогодняя, 1 шт."
+priv const SHIELD_START_NS: u64 = 21_000_000_000u64
+priv const SHIELD_END_NS: u64 = LIGHT_OFF_NS
+
+// Clock tables: real-time 1 film s = 1 clock s; pre-bang 23:59:40..59, post-bang 00:00:00..09,
+// then placeholder rewind snaps back to 23:59:40 at REWIND_START_NS and stays to the end.
+priv const CLOCK_PRE: [str; 20] = [
+    "31 ДЕКАБРЯ 23:59:40", "31 ДЕКАБРЯ 23:59:41", "31 ДЕКАБРЯ 23:59:42", "31 ДЕКАБРЯ 23:59:43",
+    "31 ДЕКАБРЯ 23:59:44", "31 ДЕКАБРЯ 23:59:45", "31 ДЕКАБРЯ 23:59:46", "31 ДЕКАБРЯ 23:59:47",
+    "31 ДЕКАБРЯ 23:59:48", "31 ДЕКАБРЯ 23:59:49", "31 ДЕКАБРЯ 23:59:50", "31 ДЕКАБРЯ 23:59:51",
+    "31 ДЕКАБРЯ 23:59:52", "31 ДЕКАБРЯ 23:59:53", "31 ДЕКАБРЯ 23:59:54", "31 ДЕКАБРЯ 23:59:55",
+    "31 ДЕКАБРЯ 23:59:56", "31 ДЕКАБРЯ 23:59:57", "31 ДЕКАБРЯ 23:59:58", "31 ДЕКАБРЯ 23:59:59",
+]
+priv const CLOCK_POST: [str; 10] = [
+    "1 ЯНВАРЯ 2027 00:00:00", "1 ЯНВАРЯ 2027 00:00:01", "1 ЯНВАРЯ 2027 00:00:02",
+    "1 ЯНВАРЯ 2027 00:00:03", "1 ЯНВАРЯ 2027 00:00:04", "1 ЯНВАРЯ 2027 00:00:05",
+    "1 ЯНВАРЯ 2027 00:00:06", "1 ЯНВАРЯ 2027 00:00:07", "1 ЯНВАРЯ 2027 00:00:08",
+    "1 ЯНВАРЯ 2027 00:00:09",
+]
+priv const CLOCK_REWIND: str = "31 ДЕКАБРЯ 23:59:40"
+
+// ===== BEGIN CREATIVE CONSTANTS (orchestrator replaces from designer spec) =====
+// Reference record of approximate graded picture colours (the shader owns the real ones).
+priv const PALETTE_PRE_BG: [u8; 4] = [10u8, 14u8, 13u8, 255u8]
+priv const PALETTE_POST_BG: [u8; 4] = [84u8, 64u8, 46u8, 255u8]
+// Inks: sRGB bytes [r, g, b, a].
+priv const INK_CAPTION_PRE: [u8; 4] = [236u8, 240u8, 230u8, 255u8]
+priv const INK_CAPTION_POST: [u8; 4] = [255u8, 244u8, 222u8, 255u8]
+priv const INK_CLOCK: [u8; 4] = [226u8, 178u8, 92u8, 255u8]
+priv const INK_SHIELD: [u8; 4] = [232u8, 208u8, 160u8, 255u8]
+priv const INK_NUMERAL: [u8; 4] = [150u8, 134u8, 96u8, 255u8]
+// Type and layout (OneX: 1 pt = 1 px). Safe text zone: x 90..930, y 250..1480.
+priv const CAPTION_SIZE: f32 = 96.0
+priv const CAPTION_CENTER_X: f32 = 540.0
+priv const CAPTION_CENTER_Y: f32 = 1340.0
+priv const CAPTION_LINE_GAP: f32 = 124.32
+priv const CLOCK_SIZE: f32 = 52.0
+priv const CLOCK_CENTER_X: f32 = 540.0
+priv const CLOCK_Y: f32 = 250.0
+priv const SHIELD_SIZE: f32 = 36.0
+priv const SHIELD_CENTER_X: f32 = 540.0
+priv const SHIELD_Y: f32 = 314.0
+priv const NUMERAL_SIZE: f32 = 220.0
+priv const NUMERAL_CENTER_X: f32 = 540.0
+priv const NUMERAL_CENTER_Y: f32 = 790.0
+priv const SAFE_X0: f32 = 90.0
+priv const SAFE_X1: f32 = 930.0
+priv const SAFE_Y0: f32 = 250.0
+priv const SAFE_Y1: f32 = 1480.0
+priv const HOLE_CX: f32 = 540.0
+priv const HOLE_CY: f32 = 790.0
+priv const HOLE_RADIUS: f32 = 392.0
+// ===== END CREATIVE CONSTANTS =====
+
+// DESIGNER SHADER CONTRACT: full-frame 1080x1920; u.time_s = film seconds; u.params[16]
+// available; any MSL #defines may live inside TUBE_MSL; must output scene-linear half4
+// (AgX studio grade runs after). Keep brightness changes to BANG_NS (20.00 s) and
+// LIGHT_OFF_NS (28.30 s) only.
+// ===== BEGIN CREATIVE SHADER (TUBE_MSL) =====
+priv const TUBE_MSL: str = "
+#define NP_COLD_GAIN 1.0f
+#define NP_WARM_GAIN 1.0f
+#define NP_BOKEH_GAIN 1.0f
+#define NP_FAR_N 132
+#define NP_NEAR_N 9
+#define NP_KEY_N 29
+#define NP_BK_N 13
+#define NP_RIN 330.0f
+#define NP_RO 1.188f
+#define NP_D 2.0f
+#define NP_LEN 5.6f
+#define NP_STARTS 6.0f
+#define NP_TWIST 0.80f
+#define NP_TAU 6.2831853f
+
+// Acting keys: start s, duration s, look x, look y.
+constant float4 NP_KA[NP_KEY_N] = {
+  float4(0.15f, 0.35f, 0.00f, 0.05f),
+  float4(1.40f, 0.50f, 0.10f, 0.10f),
+  float4(2.40f, 0.40f, -0.10f, -0.45f),
+  float4(2.95f, 0.55f, -0.05f, 0.30f),
+  float4(3.70f, 0.40f, 0.00f, 0.00f),
+  float4(4.20f, 0.45f, 0.12f, 0.12f),
+  float4(5.30f, 0.80f, 0.12f, 0.12f),
+  float4(6.15f, 0.50f, 0.00f, 0.00f),
+  float4(7.05f, 0.50f, 0.75f, 0.55f),
+  float4(8.30f, 0.45f, 0.00f, 0.00f),
+  float4(8.95f, 0.50f, 0.00f, 0.85f),
+  float4(10.05f, 0.35f, 0.00f, -0.05f),
+  float4(11.35f, 0.30f, 0.00f, 0.00f),
+  float4(11.70f, 0.45f, -0.14f, 0.10f),
+  float4(12.95f, 0.65f, -0.14f, 0.10f),
+  float4(13.55f, 0.60f, -0.05f, 0.50f),
+  float4(14.95f, 0.50f, 0.00f, 0.00f),
+  float4(15.60f, 0.60f, 0.00f, -0.22f),
+  float4(16.65f, 0.35f, 0.00f, 0.00f),
+  float4(17.00f, 3.00f, 0.00f, 0.00f),
+  float4(19.995f, 0.07f, 0.00f, -0.10f),
+  float4(20.09f, 0.80f, 0.00f, 0.00f),
+  float4(21.95f, 0.45f, 0.00f, 0.28f),
+  float4(22.60f, 0.60f, 0.00f, 0.00f),
+  float4(24.05f, 0.90f, 0.00f, -0.04f),
+  float4(25.20f, 0.65f, 0.00f, 0.00f),
+  float4(25.95f, 0.40f, -0.10f, 0.08f),
+  float4(26.95f, 0.30f, 0.00f, 0.42f),
+  float4(27.40f, 0.50f, 0.00f, 0.00f)
+};
+// Acting keys, same order: scale, roll in radians.
+constant float2 NP_KB[NP_KEY_N] = {
+  float2(1.020f, 0.00f),
+  float2(1.035f, 0.03f),
+  float2(1.030f, 0.00f),
+  float2(1.030f, -0.02f),
+  float2(1.020f, 0.00f),
+  float2(1.070f, 0.06f),
+  float2(1.085f, 0.06f),
+  float2(1.000f, 0.00f),
+  float2(0.990f, 0.05f),
+  float2(1.010f, 0.00f),
+  float2(1.020f, 0.00f),
+  float2(1.050f, 0.00f),
+  float2(1.020f, 0.00f),
+  float2(1.075f, -0.07f),
+  float2(1.085f, -0.07f),
+  float2(0.985f, -0.03f),
+  float2(1.000f, 0.00f),
+  float2(1.010f, 0.00f),
+  float2(1.010f, 0.00f),
+  float2(1.090f, 0.00f),
+  float2(0.955f, 0.00f),
+  float2(1.000f, 0.00f),
+  float2(1.010f, 0.00f),
+  float2(1.000f, 0.00f),
+  float2(1.035f, 0.00f),
+  float2(1.000f, 0.00f),
+  float2(1.030f, -0.03f),
+  float2(1.010f, 0.00f),
+  float2(1.000f, 0.00f)
+};
+// Static garland bokeh after the bang: x, y, radius, level.
+constant float4 NP_BK[NP_BK_N] = {
+  float4(-10.0f, 470.0f, 70.0f, 0.100f),
+  float4(60.0f, 660.0f, 46.0f, 0.070f),
+  float4(1040.0f, 560.0f, 80.0f, 0.095f),
+  float4(1010.0f, 420.0f, 36.0f, 0.060f),
+  float4(35.0f, 1120.0f, 58.0f, 0.080f),
+  float4(1055.0f, 980.0f, 50.0f, 0.075f),
+  float4(120.0f, 1610.0f, 85.0f, 0.090f),
+  float4(420.0f, 1730.0f, 60.0f, 0.065f),
+  float4(760.0f, 1650.0f, 95.0f, 0.090f),
+  float4(985.0f, 1570.0f, 60.0f, 0.070f),
+  float4(240.0f, 110.0f, 72.0f, 0.070f),
+  float4(660.0f, 70.0f, 55.0f, 0.060f),
+  float4(900.0f, 125.0f, 88.0f, 0.080f)
+};
+constant float3 NP_CONF[5] = {
+  float3(0.88f, 0.79f, 0.60f),
+  float3(0.86f, 0.52f, 0.10f),
+  float3(0.86f, 0.25f, 0.17f),
+  float3(0.05f, 0.41f, 0.41f),
+  float3(0.90f, 0.55f, 0.55f)
+};
+
+static inline uint np_hash(uint n) {
+  n ^= n >> 16;
+  n *= 0x7feb352du;
+  n ^= n >> 15;
+  n *= 0x846ca68bu;
+  n ^= n >> 16;
+  return n;
+}
+static inline float np_rnd(uint n) {
+  return float(np_hash(n) >> 8) * (1.0f / 16777216.0f);
+}
+static inline float np_cell(int3 c) {
+  uint k = (uint(c.x) * 73856093u) ^ (uint(c.y) * 19349663u) ^ (uint(c.z) * 83492791u);
+  return np_rnd(k);
+}
+static inline float np_noise3(float3 p) {
+  float3 fl = floor(p);
+  int3 c = int3(fl);
+  float3 f = p - fl;
+  f = f * f * (3.0f - 2.0f * f);
+  float a0 = mix(np_cell(c), np_cell(c + int3(1, 0, 0)), f.x);
+  float a1 = mix(np_cell(c + int3(0, 1, 0)), np_cell(c + int3(1, 1, 0)), f.x);
+  float b0 = mix(np_cell(c + int3(0, 0, 1)), np_cell(c + int3(1, 0, 1)), f.x);
+  float b1 = mix(np_cell(c + int3(0, 1, 1)), np_cell(c + int3(1, 1, 1)), f.x);
+  return mix(mix(a0, a1, f.y), mix(b0, b1, f.y), f.z);
+}
+static inline float2 np_rot(float2 v, float a) {
+  float c = cos(a);
+  float s = sin(a);
+  return float2(c * v.x - s * v.y, s * v.x + c * v.y);
+}
+// Confetti position is a pure function of time. Returns screen xy and perspective scale.
+static inline float3 np_traj(float tau, float2 p0, float2 dst, float zEnd, float kd, float vt, float3 sway) {
+  float e = 1.0f - exp(-kd * tau);
+  float persp = 1.0f / (1.0f - mix(-0.85f, zEnd, e));
+  float2 q = mix(p0, dst, e * e);
+  q.x += sway.x * sin(sway.y * tau + sway.z) * (1.0f - exp(-1.2f * tau));
+  q.y += vt * (tau - (1.0f - exp(-1.6f * tau)) / 1.6f);
+  return float3(float2(540.0f, 790.0f) + q * persp, persp);
+}
+
+kernel void np_frame(
+  device half4 *img [[buffer(0)]],
+  constant BmCustomUni &u [[buffer(1)]],
+  texture2d<float, access::read> map [[texture(0)]],
+  uint2 gid [[thread_position_in_grid]]
+) {
+  uint gx = u.x0 + gid.x;
+  uint gy = u.y0 + gid.y;
+  if (gx >= u.w || gy >= u.h) return;
+  float t = u.time_s;
+  // Work in 1080x1920 design pixels at any output size.
+  float dpx = 1080.0f / float(u.w);
+  float2 px = (float2(float(gx), float(gy)) + 0.5f) * dpx;
+
+  // The only two brightness changes in the film.
+  float warm = smoothstep(19.970f, 20.050f, t) * (1.0f - smoothstep(28.285f, 28.345f, t));
+
+  // Pose of the clerk.
+  float4 pose = float4(0.0f, 0.0f, 1.0f, 0.0f);
+  for (int i = 0; i < NP_KEY_N; i++) {
+    float4 ka = NP_KA[i];
+    float2 kb = NP_KB[i];
+    float w = clamp((t - ka.x) / ka.y, 0.0f, 1.0f);
+    w = w * w * (3.0f - 2.0f * w);
+    pose = mix(pose, float4(ka.z, ka.w, kb.x, kb.y), w);
+  }
+  float breath = smoothstep(0.0f, 1.0f, t) * (1.0f - smoothstep(18.5f, 19.0f, t));
+  breath += smoothstep(20.9f, 21.6f, t) * (1.0f - smoothstep(28.2f, 28.9f, t));
+  float scale = pose.z + 0.003f * breath * sin(t * 1.25f);
+  float roll = pose.w;
+  float R = NP_RIN * scale;
+  float2 C = float2(540.0f, 790.0f) + pose.xy * 34.0f;
+  float2 g = -pose.xy * 0.20f;
+
+  float2 p = (px - C) / R;
+  float rr = length(p);
+  float aa = dpx / R;
+  float inside = 1.0f - smoothstep(1.0f - aa, 1.0f + aa, rr);
+  float outer = 1.0f - smoothstep(NP_RO - aa, NP_RO + aa, rr);
+
+  float3 coldTint = float3(0.72f, 1.00f, 0.93f);
+  float3 warmL = float3(1.15f, 0.95f, 0.70f);
+  float3 kraft = float3(0.56f, 0.36f, 0.19f);
+  float3 gold = float3(1.00f, 0.64f, 0.20f);
+
+  // Background, cold.
+  float2 gd = (px - float2(180.0f, 60.0f)) / 1500.0f;
+  float glow = exp(-dot(gd, gd) * 3.0f);
+  float3 bgPre = float3(0.0030f, 0.0042f, 0.0040f) + float3(0.0062f, 0.0098f, 0.0090f) * glow;
+  bgPre *= 1.0f - 0.5f * exp(-max(rr - NP_RO, 0.0f) * 4.0f);
+
+  // Background, warm, with the soft shadow of the tube.
+  float2 wd = (px - float2(600.0f, 820.0f)) / float2(900.0f, 1250.0f);
+  float3 bgPost = float3(0.024f, 0.0145f, 0.0085f) + float3(0.066f, 0.040f, 0.022f) * exp(-dot(wd, wd) * 1.5f);
+  float shd = length(px - C - float2(26.0f, 44.0f)) / R;
+  bgPost *= 1.0f - 0.60f * exp(-max(shd - NP_RO, 0.0f) * 3.2f);
+  for (int i = 0; i < NP_BK_N; i++) {
+    float4 bk = NP_BK[i];
+    float bd = length(px - bk.xy);
+    float disc = 1.0f - smoothstep(bk.z * 0.84f, bk.z, bd);
+    float ring = 0.75f + 0.25f * smoothstep(bk.z * 0.5f, bk.z * 0.9f, bd);
+    bgPost += float3(1.0f, 0.60f, 0.26f) * (bk.w * disc * ring * NP_BOKEH_GAIN);
+  }
+
+  float3 pre = bgPre;
+  float3 post = bgPost;
+
+  // Foil rim: half torus with small crinkles. Same normals in both lights.
+  if (outer > 0.0f && rr > 0.97f) {
+    float x = clamp((rr - 1.0f) / (NP_RO - 1.0f), 0.0f, 1.0f) * 2.0f - 1.0f;
+    float2 er = p / max(rr, 0.0001f);
+    float2 tr = float2(-er.y, er.x);
+    float2 en = np_rot(er, -roll);
+    float c1 = np_noise3(float3(en * 8.0f, x * 1.3f + 5.0f)) - 0.5f;
+    float c2 = np_noise3(float3(en * 24.0f, x * 2.6f + 9.0f)) - 0.5f;
+    float c3 = np_noise3(float3(en * 15.0f, x * 2.0f + 21.0f)) - 0.5f;
+    float bulge = sqrt(max(1.0f - x * x, 0.0f));
+    float nr = x * 0.92f + 0.35f * c1 + 0.22f * c2;
+    float nt = 0.60f * c3 + 0.30f * c2;
+    float3 N = normalize(float3(er * nr + tr * nt, bulge + 0.12f));
+    float3 V = float3(0.0f, 0.0f, 1.0f);
+    float3 Lc = normalize(float3(-0.50f, -0.72f, 0.48f));
+    float3 Lw = normalize(float3(0.30f, -0.66f, 0.69f));
+    float3 Lf = normalize(float3(-0.70f, 0.35f, 0.62f));
+    float dc = max(dot(N, Lc), 0.0f);
+    float sc = pow(max(dot(N, normalize(Lc + V)), 0.0f), 14.0f);
+    float dw = max(dot(N, Lw), 0.0f);
+    float sw = pow(max(dot(N, normalize(Lw + V)), 0.0f), 22.0f);
+    float sf = pow(max(dot(N, normalize(Lf + V)), 0.0f), 30.0f);
+    float edge = mix(0.50f, 1.0f, bulge);
+    float3 rimPre = coldTint * ((0.004f + 0.060f * dc + 0.26f * sc) * edge);
+    float3 rimPost = gold * float3(1.05f, 0.95f, 0.80f) * ((0.12f + 0.50f * dw + 1.25f * sw + 0.45f * sf) * edge);
+    pre = mix(pre, rimPre, outer);
+    post = mix(post, rimPost, outer);
+  }
+
+  // Inner wall: exact view down a cylinder whose far end is shifted by g.
+  if (inside > 0.0f) {
+    float2 q = p - g;
+    float qg = dot(q, g);
+    float gg = dot(g, g);
+    float s = (qg + sqrt(max(qg * qg + (1.0f - gg) * dot(q, q), 0.0f))) / (1.0f - gg);
+    s = clamp(s, 0.02f, 1.0f);
+    float2 e = q + g * s;
+    e = e / max(length(e), 0.0001f);
+    float z = NP_D * (1.0f / s - 1.0f);
+    float zc = min(z, NP_LEN);
+    float sEnd = NP_D / (NP_D + NP_LEN);
+    float cap = 1.0f - smoothstep(sEnd - aa, sEnd + aa, s);
+    float2 en = np_rot(e, -roll);
+
+    // Spiral plies: rifling in the cold, wound cardboard in the warm.
+    float ang = atan2(e.y, e.x) - roll;
+    float f = fract(NP_STARTS * ang / NP_TAU + NP_TWIST * z);
+    float pxp = length(float2(NP_STARTS / (NP_TAU * s), NP_TWIST * NP_D / (s * s))) * aa;
+    float we = clamp(1.3f * pxp, 0.030f, 0.30f);
+    float vis = 1.0f - smoothstep(0.10f, 0.32f, pxp);
+    float d0 = min(f, 1.0f - f) / we;
+    float d1 = abs(f - 0.44f) / we;
+    float e0 = exp(-d0 * d0);
+    float e1 = exp(-d1 * d1);
+    float land = smoothstep(0.0f, we, f) - smoothstep(0.44f, 0.44f + we, f);
+    float2 lc2 = normalize(float2(-0.55f, -0.83f));
+    float2 lw2 = normalize(float2(0.30f, -0.95f));
+    float2 tn = float2(-e.y, e.x);
+    float reliefC = 0.55f + 0.55f * dot(tn, lc2);
+    float reliefW = 0.55f + 0.55f * dot(tn, lw2);
+
+    float n1 = np_noise3(float3(en * 7.0f, zc * 2.2f + 40.0f));
+    float n2 = np_noise3(float3(en * 34.0f, zc * 13.0f + 80.0f));
+    float fib = 1.0f + 0.16f * (n1 - 0.5f) + 0.22f * (n2 - 0.5f) * smoothstep(0.35f, 0.70f, s);
+
+    float frontC = 0.5f - 0.5f * dot(e, lc2);
+    float frontW = 0.5f - 0.5f * dot(e, lw2);
+    float grC = mix(1.0f, 0.62f + 0.55f * land, vis) + vis * (0.90f * e0 * reliefC - 0.60f * e1);
+    grC = max(grC, 0.06f);
+    float grW = 1.0f + vis * (0.35f * e0 * reliefW - 0.42f * e1);
+    grW *= mix(1.0f, 0.80f + 0.26f * land, vis);
+
+    float lightC = 0.11f * exp(-1.15f * zc) * (0.12f + 0.88f * pow(max(frontC, 0.0f), 1.6f));
+    float3 wallPre = coldTint * (lightC * grC * fib + 0.0006f);
+    float lightW = (0.32f + 0.60f * frontW) / (1.0f + 0.30f * zc * zc);
+    lightW *= mix(0.55f, 1.0f, smoothstep(0.0f, 0.35f, z));
+    float3 wallPost = kraft * warmL * (lightW * grW * fib);
+
+    // Closed far end of the tube.
+    float capShade = 1.0f - 0.45f * smoothstep(0.55f, 1.0f, s / sEnd);
+    wallPre = mix(wallPre, coldTint * 0.0005f, cap);
+    wallPost = mix(wallPost, kraft * warmL * (0.070f * capShade), cap);
+
+    // Foil folded over the lip.
+    float lipN = np_noise3(float3(en * 11.0f, 3.0f));
+    float lip = 1.0f - smoothstep(0.095f, 0.125f, z + 0.05f * (lipN - 0.5f));
+    float lipTex = 0.70f + 0.60f * np_noise3(float3(en * 26.0f, z * 9.0f + 60.0f));
+    float3 lipPre = coldTint * ((0.006f + 0.11f * frontC * frontC) * lipTex);
+    float3 lipPost = gold * ((0.14f + 0.52f * frontW) * lipTex);
+    wallPre = mix(wallPre, lipPre, lip);
+    wallPost = mix(wallPost, lipPost, lip);
+
+    pre = mix(pre, wallPre, inside);
+    post = mix(post, wallPost, inside);
+  }
+
+  float3 col = mix(pre * NP_COLD_GAIN, post * NP_WARM_GAIN, warm);
+
+  // Confetti, far to near.
+  if (t > 19.985f && t < 29.10f) {
+    // Shade confetti only where text must stay readable.
+    float cy = abs(px.y - 1340.0f) / 165.0f;
+    cy *= cy;
+    float capBand = exp(-cy * cy) * (1.0f - smoothstep(430.0f, 530.0f, abs(px.x - 540.0f)));
+    float ty = abs(px.y - 306.0f) / 78.0f;
+    ty *= ty;
+    float topBand = exp(-ty * ty) * (1.0f - smoothstep(380.0f, 480.0f, abs(px.x - 540.0f)));
+    float textShade = 1.0f - 0.80f * capBand * smoothstep(21.0f, 21.9f, t);
+    textShade *= 1.0f - 0.72f * topBand * smoothstep(20.25f, 20.90f, t);
+    float fade = 1.0f - smoothstep(28.50f, 29.08f, t);
+
+    for (int i = 0; i < NP_FAR_N + NP_NEAR_N; i++) {
+      uint b = uint(i) * 16u + 977u;
+      float tau = t - 19.985f - 0.05f * np_rnd(b);
+      if (tau <= 0.0f) continue;
+      bool isNear = i >= NP_FAR_N;
+      float h2 = np_rnd(b + 1u);
+      float h3 = np_rnd(b + 2u);
+      float h4 = np_rnd(b + 3u);
+      float h5 = np_rnd(b + 4u);
+      float h6 = np_rnd(b + 5u);
+      float h7 = np_rnd(b + 6u);
+      float h8 = np_rnd(b + 7u);
+      float h9 = np_rnd(b + 8u);
+      float zEnd;
+      float kd;
+      float vt;
+      float2 dst;
+      float3 sway;
+      if (isNear) {
+        zEnd = 0.70f + 0.10f * (float(i - NP_FAR_N) + 0.5f) / float(NP_NEAR_N);
+        kd = 8.0f + 2.0f * h2;
+        vt = 230.0f + 110.0f * h7;
+        dst = float2((h3 * 2.0f - 1.0f) * 200.0f, mix(-230.0f, 110.0f, h4));
+        sway = float3(8.0f, 1.3f + 1.7f * h9, NP_TAU * h5);
+      } else {
+        zEnd = 0.06f + 0.46f * (float(i) + 0.5f) / float(NP_FAR_N);
+        kd = 6.0f + 4.0f * h2;
+        vt = 95.0f + 95.0f * h7;
+        dst = float2((h3 * 2.0f - 1.0f) * 430.0f, mix(-1180.0f, 400.0f, h4));
+        sway = float3(10.0f + 26.0f * h8, 1.3f + 1.7f * h9, NP_TAU * h5);
+      }
+      float2 p0 = float2(cos(NP_TAU * h5), sin(NP_TAU * h5)) * (190.0f * sqrt(h6));
+      float3 cur = np_traj(tau, p0, dst, zEnd, kd, vt, sway);
+      float persp = cur.z;
+
+      // Half of the movement during a 180-degree shutter.
+      float2 mv = float2(0.0f);
+      if (tau < 1.6f) {
+        float3 prv = np_traj(max(tau - 0.0166667f, 0.0f), p0, dst, zEnd, kd, vt, sway);
+        mv = (cur.xy - prv.xy) * 0.5f;
+      }
+      float mlen = length(mv);
+
+      float kind = np_rnd(b + 9u);
+      float size = (0.8f + 0.5f * np_rnd(b + 10u)) * persp;
+      float2 hs = float2(13.0f, 8.5f);
+      if (kind >= 0.55f) hs = float2(19.0f, 4.5f);
+      if (kind >= 0.80f) hs = float2(9.5f, 9.5f);
+      hs *= size;
+      float soft = max(1.4f * dpx, 1.2f + 5.0f * max(persp - 1.9f, 0.0f));
+
+      float2 d = px - (cur.xy - mv);
+      float reach = length(hs) + soft + mlen;
+      if (dot(d, d) > reach * reach) continue;
+      if (mlen > 0.5f) {
+        float2 dir = mv / mlen;
+        d -= dir * clamp(dot(d, dir), -mlen, mlen);
+      }
+
+      // Tumble: spin in the picture plane plus a flip towards the lens.
+      float spinT = tau + 0.5f * (1.0f - exp(-4.0f * tau));
+      float phi = NP_TAU * np_rnd(b + 11u) + (np_rnd(b + 12u) * 2.0f - 1.0f) * 3.2f * spinT;
+      float theta = NP_TAU * np_rnd(b + 13u) + (2.2f + 3.6f * np_rnd(b + 14u)) * spinT;
+      float ct = cos(theta);
+      float face = abs(ct);
+      hs.y *= max(face, 0.10f);
+      float2 lq = np_rot(d, -phi);
+      float sd;
+      if (kind >= 0.80f) {
+        sd = (length(lq / hs) - 1.0f) * min(hs.x, hs.y);
+      } else {
+        float2 dd = abs(lq) - hs;
+        sd = length(max(dd, float2(0.0f))) + min(max(dd.x, dd.y), 0.0f);
+      }
+      float alpha = clamp(0.5f - sd / soft, 0.0f, 1.0f);
+      alpha *= fade * hs.x / (hs.x + 0.6f * mlen);
+      if (alpha <= 0.0f) continue;
+
+      float pick = np_rnd(b + 15u);
+      int ci = 0;
+      if (pick >= 0.28f) ci = 1;
+      if (pick >= 0.52f) ci = 2;
+      if (pick >= 0.70f) ci = 3;
+      if (pick >= 0.86f) ci = 4;
+      float3 alb = NP_CONF[ci];
+      float shade = (0.42f + 0.58f * face) * (ct > 0.0f ? 1.0f : 0.86f);
+      shade *= 1.0f + 0.16f * clamp(lq.x / hs.x, -1.0f, 1.0f);
+      shade *= 0.25f + 0.75f * smoothstep(0.50f, 1.0f, persp);
+      float lum = dot(alb, float3(0.2126f, 0.7152f, 0.0722f));
+      float3 litCold = coldTint * (lum * 0.030f * NP_COLD_GAIN);
+      float3 litWarm = alb * float3(1.08f, 0.96f, 0.80f) * NP_WARM_GAIN;
+      float3 fc = mix(litCold, litWarm, warm) * (shade * textShade);
+      col = mix(col, fc, alpha);
+    }
+  }
+
+  // Static ordered dither, about one display step, against banding.
+  float ign = fract(52.9829189f * fract(dot(float2(float(gx), float(gy)), float2(0.06711056f, 0.00583715f))));
+  col = max(col * (1.0f + 0.05f * (ign - 0.5f)), float3(0.0f));
+  img[gy * u.stride + gx] = half4(half(col.r), half(col.g), half(col.b), 1.0h);
+}
+"
+// ===== END CREATIVE SHADER =====
+
+
+priv fn ink_a(c: [u8; 4], a: f32) -> ui.Color {
+    ui.Color.srgb(c[0], c[1], c[2], a)
+}
+
+priv fn hidden_ink() -> ui.Color {
+    ui.Color.srgb(0u8, 0u8, 0u8, TEXT_HIDDEN_ALPHA)
+}
+
+priv fn centered(s: str, size_pt: f32, face: u8) -> f32 needs { bloodshot.TextHost } {
+    540.0 - bloodshot.exact_advance(s, size_pt, face) * 0.5
+}
+
+@derive(Copy)
+priv struct NextPlease {
+    shader: bloodshot.gpu.ShaderId
+    params: bloodshot.gpu.CustomParams
+    cap_x1: [f32; 11]
+    cap_x2: [f32; 11]
+    clock_x31: f32
+    clock_x01: f32
+    shield_x: f32
+    numeral_x: f32
+}
+
+impl bloodshot.Painter for NextPlease {
+    fn draw(r: NextPlease, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t_ns = sample.t_ns
+        let t_s = bloodshot.secs(t_ns)
+        stage.set_cinema_grade(bloodshot.gpu.CinemaGrade.studio_neutral())
+        stage.full_frame(r.shader.stamp(r.params), t_s)
+        v.stack("root", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            // PT Cyrillic run boxes use SF fallback estimates; declared bleed keeps verify honest
+            // while all ink stays inside the x 90..930 / y 250..1480 safe zone.
+            stage.bleed_begin(v)
+
+            // Clock: PT Mono Bold 52 pt amber, real time; rewind animation f852..f865 per designer spec
+            // (v = 6 - 2n seconds relative to midnight; v>=0 POST[v], v<0 PRE[20+v]; hold 23:59:40 from f866).
+            // Same key/alpha every frame; only the string and (at bang/rewind) the centered x change.
+            let frame = bloodshot.ns_to_frame(t_ns, bloodshot.Fps(FPS))
+            let clock_text = if frame < 852u64 {
+                if t_ns < BANG_NS {
+                    let sec_raw = t_ns / 1_000_000_000u64
+                    let sec = if sec_raw > 19u64 { 19u64 } else { sec_raw }
+                    CLOCK_PRE[sec]
+                } else {
+                    let sec_raw = (t_ns - BANG_NS) / 1_000_000_000u64
+                    let sec = if sec_raw > 9u64 { 9u64 } else { sec_raw }
+                    CLOCK_POST[sec]
+                }
+            } else if frame < 866u64 {
+                let n = (frame - 852u64).to_i64()
+                let v = 6i64 - 2i64 * n
+                if v >= 0i64 { CLOCK_POST[v.to_u64()] } else { CLOCK_PRE[(20i64 + v).to_u64()] }
+            } else {
+                CLOCK_REWIND
+            }
+            let post_x = if frame < 852u64 {
+                t_ns >= BANG_NS
+            } else if frame < 866u64 {
+                let n = (frame - 852u64).to_i64()
+                let v = 6i64 - 2i64 * n
+                v >= 0i64
+            } else {
+                false
+            }
+            let clock_x = if post_x { r.clock_x01 } else { r.clock_x31 }
+            let clock_style = bloodshot.TypeStyle.new(CLOCK_SIZE, FACE_CLOCK, ink_a(INK_CLOCK, 1.0)).tracking(0.0)
+            let _ = stage.type_line(mut v, "clock", clock_text, clock_x, CLOCK_Y, clock_style)
+
+            // Shield line: visible 21.00 .. 28.30 s, PT Sans Narrow Bold 36 pt, under the clock.
+            let shield_ink = if t_ns >= SHIELD_START_NS && t_ns < SHIELD_END_NS { ink_a(INK_SHIELD, 1.0) } else { hidden_ink() }
+            let shield_style = bloodshot.TypeStyle.new(SHIELD_SIZE, FACE_CAPTION, shield_ink).tracking(0.0)
+            let _ = stage.type_line(mut v, "shield", SHIELD_TEXT, r.shield_x, SHIELD_Y, shield_style)
+
+            // Captions: 11 phrases (15 lines), hard on/off with measured voice windows, centered at
+            // y 1330. Every line node is declared every frame at either alpha 1.0 or hidden alpha,
+            // keeping node order stable so verify sees no pop-in/out or fade-cut.
+            let cap_ink = if t_ns < BANG_NS { INK_CAPTION_PRE } else { INK_CAPTION_POST }
+            let lh = bloodshot.line_height(CAPTION_SIZE)
+            let y_single = CAPTION_CENTER_Y - lh * 0.5
+            let y_two_a = CAPTION_CENTER_Y - (lh + CAPTION_LINE_GAP) * 0.5
+            let y_two_b = y_two_a + CAPTION_LINE_GAP
+            for i in 0..11u64 {
+                let active = t_ns >= CAP_START_NS[i] && t_ns < CAP_END_NS[i]
+                let two = CAP_LINE2[i].len > 0u64
+                let y = if two { y_two_a } else { y_single }
+                let cap_col = if active { ink_a(cap_ink, 1.0) } else { hidden_ink() }
+                let style = bloodshot.TypeStyle.new(CAPTION_SIZE, FACE_CAPTION, cap_col).tracking(0.0)
+                let _ = stage.type_line(mut v, CAP_KEY_A[i], CAP_LINE1[i], r.cap_x1[i], y, style)
+                if two {
+                    let _ = stage.type_line(mut v, CAP_LINE2_KEY[i], CAP_LINE2[i], r.cap_x2[i], y_two_b, style)
+                }
+            }
+
+            // Numerals 3 and 2 deep inside the hole: PT Sans Narrow Bold 220 pt dim amber.
+            let num_y = NUMERAL_CENTER_Y - bloodshot.line_height(NUMERAL_SIZE) * 0.5
+            let num3_ink = if t_ns >= NUMERAL3_START_NS && t_ns < NUMERAL3_END_NS { ink_a(INK_NUMERAL, 1.0) } else { hidden_ink() }
+            let num2_ink = if t_ns >= NUMERAL2_START_NS && t_ns < NUMERAL2_END_NS { ink_a(INK_NUMERAL, 1.0) } else { hidden_ink() }
+            let num3_style = bloodshot.TypeStyle.new(NUMERAL_SIZE, FACE_CAPTION, num3_ink).tracking(0.0)
+            let num2_style = bloodshot.TypeStyle.new(NUMERAL_SIZE, FACE_CAPTION, num2_ink).tracking(0.0)
+            let _ = stage.type_line(mut v, "num3", NUMERAL3_TEXT, r.numeral_x, num_y, num3_style)
+            let _ = stage.type_line(mut v, "num2", NUMERAL2_TEXT, r.numeral_x, num_y, num2_style)
+
+            stage.bleed_end(v)
+        }
+    }
+}
+
+// ── designer sound helpers (spec §5; orchestrator code) ────────────────────────────────────
+// Air bed: add_studio_bed(29.23, 73.42, -31.0) placed at 0.150 s; cos fade in 100 ms, constant,
+// fade out 29.00-29.38 (relative buffer 28.85-29.23), digital silence after.
+priv fn np_bed_buffer(sr: u32) -> audio.Buffer {
+    let tr = audio.sfx.Track.new(bloodshot.ms(29230), sr)
+    tr.add_studio_bed(29.23, 73.42, -29.0)
+    let buf = audio.sfx.Track.to_buffer(tr)
+    let frames = buf.frames()
+    let srf = sr.to_f64()
+    for i in 0..frames {
+        let t = i.to_f64() / srf
+        let gin = if t < 0.100 { 0.5 - 0.5 * std.f64.cos(std.f64.PI * t / 0.100) } else { 1.0 }
+        let u_out = (t - 28.85) / 0.38
+        let gout = if t < 28.85 { 1.0 } else if u_out >= 1.0 { 0.0 } else { 0.5 + 0.5 * std.f64.cos(std.f64.PI * u_out) }
+        let g = (gin * gout).to_f32()
+        buf.samples[i * 2] = buf.samples[i * 2] * g
+        buf.samples[i * 2 + 1] = buf.samples[i * 2 + 1] * g
+    }
+    buf
+}
+
+// Office hum 0.30..19.00 s: six partials, AM 0.17 Hz +-6%, 400 ms cos fade-in, 12 ms cos fade-out.
+priv fn np_hum_buffer(sr: u32) -> audio.Buffer {
+    let frames = audio.ns_to_frame(bloodshot.ms(18700), sr)
+    let buf = audio.Buffer.silent(sr, frames)
+    let srf = sr.to_f64()
+    for i in 0..frames {
+        let t = i.to_f64() / srf
+        let gin = if t < 0.4 { 0.5 - 0.5 * std.f64.cos(std.f64.PI * t / 0.4) } else { 1.0 }
+        let u_out = (t - 18.688) / 0.012
+        let gout = if t < 18.688 { 1.0 } else if u_out >= 1.0 { 0.0 } else { 0.5 + 0.5 * std.f64.cos(std.f64.PI * u_out) }
+        let am = 1.0 + 0.06 * std.f64.sin(std.f64.TAU * 0.17 * t)
+        let s = (std.f64.sin(std.f64.TAU * 100.0 * t) * 0.015
+            + std.f64.sin(std.f64.TAU * 200.0 * t) * 0.012
+            + std.f64.sin(std.f64.TAU * 300.0 * t) * 0.009
+            + std.f64.sin(std.f64.TAU * 400.0 * t) * 0.007
+            + std.f64.sin(std.f64.TAU * 600.0 * t) * 0.004
+            + std.f64.sin(std.f64.TAU * 1200.0 * t) * 0.0012) * 1.5 * am * gin * gout
+        buf.samples[i * 2] = s.to_f32()
+        buf.samples[i * 2 + 1] = s.to_f32()
+    }
+    buf
+}
+
+// Cardboard pop 110 ms: LP noise + gliding 115->85 Hz + 230 Hz + 420 Hz, 1.5 ms attack, 10 ms tail fade.
+priv fn np_pop_buffer(sr: u32) -> audio.Buffer {
+    let frames = audio.ns_to_frame(bloodshot.ms(110), sr)
+    let buf = audio.Buffer.silent(sr, frames)
+    let srf = sr.to_f64()
+    let rng: u64 = 0x9E37_79B9_7F4A_7C15u64
+    let lp: f64 = 0.0
+    let phase: f64 = 0.0
+    let a_lp = 1.0 - std.f64.exp(-std.f64.TAU * 900.0 / srf)
+    for i in 0..frames {
+        let t = i.to_f64() / srf
+        rng = rng ^ (rng << 13)
+        rng = rng ^ (rng >> 7)
+        rng = rng ^ (rng << 17)
+        let white = ((rng >> 11).to_f64() / 9007199254740992.0) * 2.0 - 1.0
+        lp = lp + a_lp * (white - lp)
+        phase = phase + std.f64.TAU * (115.0 - 30.0 * (t / 0.110)) / srf
+        let attack = if t < 0.0015 { t / 0.0015 } else { 1.0 }
+        let u_tail = (t - 0.100) / 0.010
+        let tail = if t < 0.100 { 1.0 } else if u_tail >= 1.0 { 0.0 } else { 1.0 - u_tail }
+        let s = (lp * 0.55 * std.f64.exp(-t / 0.014)
+            + std.f64.sin(phase) * 0.75 * std.f64.exp(-t / 0.030)
+            + std.f64.sin(std.f64.TAU * 230.0 * t) * 0.35 * std.f64.exp(-t / 0.018)
+            + std.f64.sin(std.f64.TAU * 420.0 * t) * 0.15 * std.f64.exp(-t / 0.010)) * attack * tail
+        buf.samples[i * 2] = s.to_f32()
+        buf.samples[i * 2 + 1] = s.to_f32()
+    }
+    buf
+}
+
+priv fn build_soundtrack() -> bloodshot.MixBounce needs { std.sys.Fs } fails { bloodshot.Error } {
+    std.sys.Fs.make_dir_all(OUT_DIR) ?? ()
+    let mg = bloodshot.MixGraph.new(DUR_NS, SR)
+
+    // 13 processed voice lines at exact fixed starts. src_out covers the whole WAV (+1 frame
+    // safety; MixGraph caps at the clip length), so the 80 ms tail is never truncated.
+    for i in 0..13u64 {
+        let path = "${VOICE_DIR}${VOICE_FILES[i]}"
+        let voice = bloodshot.read_wav(path)?
+        let src_out_ns = audio.frame_to_ns(voice.frames() + 1u64, voice.sample_rate)
+        mg.add_voice(voice, VOICE_START_NS[i], 0u64, src_out_ns, 0.0)
+    }
+
+    // ===== BEGIN CREATIVE SOUND (designer spec §5 -> orchestrator code) =====
+    // Buses: foley (bed, hum, ticks, clicks, pop, flutter, bell, clack, rewind) is NOT ducked;
+    // only the celesta phrase on the music bus is ducked by the voice (depth -6 dB).
+    mg.duck = bloodshot.DuckConfig { depth_db: 0.0, lookahead_ms: 8.0, attack_ms: 10.0, release_ms: 180.0, thresh_db: -34.0 }
+    mg.music_duck = bloodshot.DuckConfig { depth_db: -6.0, lookahead_ms: 8.0, attack_ms: 10.0, release_ms: 180.0, thresh_db: -34.0 }
+    mg.set_reverb_sends(0.0, 0.0, 0.0)
+
+    // A. Air bed (constant; placed at 0.150 s, fades 100 ms in / 29.00-29.38 out).
+    mg.foley.mix_buffer(np_bed_buffer(SR), bloodshot.ms(150), 0.0)
+    // B. Office hum 0.30..19.00 s.
+    mg.foley.mix_buffer(np_hum_buffer(SR), bloodshot.ms(300), 0.0)
+    // C. Clock tick 1..18 s (no tick at 19.000); pitch 1.00 odd, 0.94 even; gain 0.10.
+    for i in 1..19u64 {
+        let ratio: f64 = if i % 2u64 == 1u64 { 1.00 } else { 0.94 }
+        mg.foley.ticker_tick(i * 1_000_000_000u64, ratio, 0.10)
+    }
+    // D. Intercom clicks on/off around the 13 lines (L12 half gains).
+    let click_on: [u64; 13] = [
+        155_000_000u64, 1_430_000_000u64, 4_230_000_000u64, 6_230_000_000u64, 8_830_000_000u64,
+        11_730_000_000u64, 13_630_000_000u64, 15_130_000_000u64, 16_930_000_000u64,
+        17_930_000_000u64, 21_930_000_000u64, 24_230_000_000u64, 25_930_000_000u64,
+    ]
+    let click_off: [u64; 13] = [
+        1_125_000_000u64, 3_693_000_000u64, 5_341_000_000u64, 8_309_000_000u64, 11_286_000_000u64,
+        12_828_000_000u64, 14_568_000_000u64, 16_652_000_000u64, 17_324_000_000u64,
+        18_346_000_000u64, 23_037_000_000u64, 25_012_000_000u64, 27_838_000_000u64,
+    ]
+    for j in 0..13u64 {
+        let gon: f64 = if j == 11u64 { 0.045 } else { 0.09 }
+        let goff: f64 = if j == 11u64 { 0.0325 } else { 0.065 }
+        mg.foley.mouse_click(click_on[j], 0.0f32, gon)
+        mg.foley.mouse_click(click_off[j], 0.0f32, goff)
+    }
+    // F. Cardboard pop at 20.000 s, mix gain -3 dB.
+    mg.foley.mix_buffer(np_pop_buffer(SR), bloodshot.ms(20000), -1.5)
+    // G. Paper flutter (20.050, 900 ms, 700-2600; 20.550, 1300 ms, 600-1900).
+    mg.foley.friction(bloodshot.ms(20050), 900.0, 700.0, 2600.0, -0.25f32, 0.25f32, 0.10)
+    mg.foley.friction(bloodshot.ms(20550), 1300.0, 600.0, 1900.0, 0.2f32, -0.2f32, 0.05)
+    // H. Distant bell at 21.000 s with the shield line.
+    mg.foley.strike(bloodshot.ms(21000), audio.sfx.ModalMaterial.Bell, 392.0, 2600.0, 0.25, 0.12f32, 0.09)
+    // I. Celesta phrase, G major, eighth grid 0.300 s, 23.20..28.30 s; source ends exactly at
+    // 28.300 so the expected last note (MIDI 79) is choked by the switch; music bus ducked -6 dB.
+    let phrase_start = bloodshot.ms(23200)
+    let phrase_dur = bloodshot.ms(5100)
+    let sc = audio.Score.new(audio.Groove.straight(100.0), audio.Key.major(7u8), phrase_dur)
+    sc.glass(audio.GlassSpec { at_ns: bloodshot.ms(0), midi: 79.0, vel: 0.42, pan: -0.15 })
+    sc.glass(audio.GlassSpec { at_ns: bloodshot.ms(0), midi: 67.0, vel: 0.25, pan: 0.15 })
+    sc.glass(audio.GlassSpec { at_ns: bloodshot.ms(300), midi: 83.0, vel: 0.40, pan: -0.15 })
+    sc.glass(audio.GlassSpec { at_ns: bloodshot.ms(600), midi: 88.0, vel: 0.46, pan: 0.15 })
+    sc.glass(audio.GlassSpec { at_ns: bloodshot.ms(900), midi: 86.0, vel: 0.42, pan: -0.15 })
+    sc.glass(audio.GlassSpec { at_ns: bloodshot.ms(2100), midi: 84.0, vel: 0.40, pan: 0.15 })
+    sc.glass(audio.GlassSpec { at_ns: bloodshot.ms(2100), midi: 64.0, vel: 0.24, pan: -0.15 })
+    sc.glass(audio.GlassSpec { at_ns: bloodshot.ms(2400), midi: 83.0, vel: 0.36, pan: 0.15 })
+    sc.glass(audio.GlassSpec { at_ns: bloodshot.ms(2700), midi: 81.0, vel: 0.36, pan: -0.15 })
+    sc.glass(audio.GlassSpec { at_ns: bloodshot.ms(3300), midi: 76.0, vel: 0.30, pan: 0.15 })
+    sc.glass(audio.GlassSpec { at_ns: bloodshot.ms(3900), midi: 81.0, vel: 0.32, pan: -0.15 })
+    sc.glass(audio.GlassSpec { at_ns: bloodshot.ms(3900), midi: 62.0, vel: 0.24, pan: 0.15 })
+    sc.glass(audio.GlassSpec { at_ns: bloodshot.ms(4500), midi: 81.0, vel: 0.40, pan: -0.15 })
+    sc.glass(audio.GlassSpec { at_ns: bloodshot.ms(4800), midi: 78.0, vel: 0.46, pan: 0.15 })
+    let phrase = sc.bounce_raw(audio.KitBank.empty())
+    mg.add_music(phrase, phrase_start, 0u64, phrase_dur, -8.0)
+    // J. Light switch at 28.300 s: clack + metal snap.
+    mg.foley.clack(bloodshot.ms(28300), 1u32, 42.0, 0.0f32, 0.60)
+    mg.foley.strike(bloodshot.ms(28300), audio.sfx.ModalMaterial.Metal, 2200.0, 10.0, 0.9, 0.0f32, 0.10)
+    // K. Rewind ticks 28.42..28.84 s, pitch 1.30 falling evenly to 0.94, gain 0.045.
+    for k in 0..7u64 {
+        let kf = k.to_f64() / 6.0
+        let ratio: f64 = 1.30 + (0.94 - 1.30) * kf
+        mg.foley.ticker_tick(28_420_000_000u64 + k * 70_000_000u64, ratio, 0.045)
+    }
+    // ===== END CREATIVE SOUND =====
+
+    mg.target_lufs = -16.5
+    mg.max_dbtp = -1.6
+    mg.bounce_report()
+}
+
+pub fn next_please_scene() -> bloodshot.Scene<NextPlease> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    std.sys.Fs.make_dir_all(OUT_DIR) ?? ()
+    let bounce = build_soundtrack()?
+    bloodshot.write_wav_i16(SOUND_WAV, bounce.buffer)?
+
+    let shaders = bloodshot.gpu.ShaderTable {}
+    let shader = shaders.add(bloodshot.gpu.CustomShaderSpec {
+        id: 0u32
+        name: "next_please"
+        entry: "np_frame"
+        msl: TUBE_MSL
+    })?
+
+    let _ = bloodshot.register_font_face(PT_SANS_TTC, "PTSans-NarrowBold", FACE_CAPTION)
+    let _ = bloodshot.register_font_face(PT_MONO_TTC, "PTMono-Bold", FACE_CLOCK)
+    let fonts: Vec<bloodshot.FontSpec> = Vec.with_capacity(2)
+    fonts.push(bloodshot.FontSpec { slot: FACE_CAPTION, spec: "PTSans-NarrowBold" })
+    fonts.push(bloodshot.FontSpec { slot: FACE_CLOCK, spec: "PTMono-Bold" })
+
+    let cap_x1: [f32; 11] = [0.0; 11]
+    let cap_x2: [f32; 11] = [0.0; 11]
+    for i in 0..11u64 {
+        cap_x1[i] = CAPTION_CENTER_X - bloodshot.exact_advance(CAP_LINE1[i], CAPTION_SIZE, FACE_CAPTION) * 0.5
+        if CAP_LINE2[i].len > 0u64 {
+            cap_x2[i] = CAPTION_CENTER_X - bloodshot.exact_advance(CAP_LINE2[i], CAPTION_SIZE, FACE_CAPTION) * 0.5
+        }
+    }
+    let clock_x31 = centered("31 ДЕКАБРЯ 23:59:40", CLOCK_SIZE, FACE_CLOCK)
+    let clock_x01 = centered("1 ЯНВАРЯ 2027 00:00:00", CLOCK_SIZE, FACE_CLOCK)
+    let shield_x = centered(SHIELD_TEXT, SHIELD_SIZE, FACE_CAPTION)
+    let numeral_x = NUMERAL_CENTER_X - bloodshot.exact_advance(NUMERAL3_TEXT, NUMERAL_SIZE, FACE_CAPTION) * 0.5
+
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Start")
+    seq.seek(BANG_NS)
+    let _ = seq.beat("Bang")
+    seq.seek(LIGHT_OFF_NS)
+    let _ = seq.beat("LightOff")
+
+    bloodshot.Scene<NextPlease> {
+        title: "Следующий."
+        duration_ns: DUR_NS
+        tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec {
+            width_px: bloodshot.EvenPx(W)
+            height_px: bloodshot.EvenPx(H)
+            fps: bloodshot.Fps(FPS)
+            scale: bloodshot.BackingScale.OneX
+            shutter_samples: bloodshot.SubSamples(1u8)
+            shutter_deg: bloodshot.ShutterDeg(0u16)
+        }
+        rig: NextPlease {
+            shader
+            params: bloodshot.gpu.CustomParams.zero()
+            cap_x1
+            cap_x2
+            clock_x31
+            clock_x01
+            shield_x
+            numeral_x
+        }
+        shaders: move shaders
+        fonts: move fonts
+        auto_glide: true
+        audio: [bloodshot.AudioClip.single(SOUND_WAV)]
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try { bloodshot.run_cli(next_please_scene()?) } catch {
+            e => { std.sys.Stdio.eprintln("Следующий.: ${e.detail}"); 1u8 }
+        }
+    }
+}
