@@ -1,12 +1,13 @@
 # small-videos
-Short vertical videos (1080×1920, 30 fps) made in code and generated media; tools per film are in the index. Rules and notes are in [NOTES.md](NOTES.md).
-<!-- videos:start -->
-| # | Title | Date | Length | Video | Source |
-|---:|:---|:---:|---:|:---:|:---|
-| 001 | Следующий. | 2026-12-27 | 29.5 s | [MP4](https://github.com/vasyapym/small-videos/releases/download/001-next-please/next-please.mp4) | [film.blood](videos/001-next-please/film.blood) |
-<!-- videos:end -->
-1. **Add a video:** put `film.blood`, `cover.jpg` and `voice.csv` in `videos/NNN-slug/`.
-2. Add a row to `videos.tsv`, then create GitHub release `NNN-slug` with `<slug>.mp4` and `voice-NNN.zip`.
-3. Run `python3 tools/index.py` to regenerate this table.
+Short vertical videos made in code and generated media; tools per film are in [catalog.json](catalog.json); rules and notes are in [NOTES.md](NOTES.md).
+<!-- CATALOG:START -->
+| # | Title | Date | Dur | Watch | Source | Note |
+|---:|:---|:---:|---:|:---|:---|:---|
+| 002 | Талон А001 | 2026-12-28 | 30 s | [MP4](https://github.com/vasyapym/small-videos/releases/download/v002-ticket-a001/ticket-a001.mp4) · [thumb](videos/002-ticket-a001/thumb.jpg) | [film.blood](videos/002-ticket-a001/film.blood) | 1 января 09:00 |
+| 001 | Следующий. | 2026-12-27 | 29.5 s | [MP4](https://github.com/vasyapym/small-videos/releases/download/v001-next-please/next-please.mp4) · [thumb](videos/001-next-please/thumb.jpg) | [film.blood](videos/001-next-please/film.blood) | архив |
+<!-- CATALOG:END -->
+1. **Add a video:** put `film.blood`, `thumb.jpg` (540×960 JPEG, ≤80 KB) and `voice.csv` in `videos/NNN-slug/`; create GitHub release `vNNN-slug` with `<slug>.mp4`, `<slug>-cover.png` and `<slug>-voice.tar.gz`.
+2. Add one entry to `catalog.json`.
+3. Run `python3 scripts/sync_readme.py`, then commit and push.
 
 Voice (where used): Silero TTS, CC BY-NC-SA 4.0 (non-commercial).

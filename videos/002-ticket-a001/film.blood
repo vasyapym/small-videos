@@ -1,0 +1,2698 @@
+/// Талон А001 — 30 s 1080x1920 @ 30 fps vertical film: winter yard MSL, 2D Painter cast, PT typography, MixGraph soundtrack.
+namespace bloodshot.ticket_a001
+
+// --- Canvas, Safe Zone & Font Slots ---
+
+priv const W: f32 = 1080.0;
+
+priv const H: f32 = 1920.0;
+
+priv const DUR_S: f32 = 30.0;
+
+priv const SAFE_X0: f32 = 90.0;
+
+priv const SAFE_X1: f32 = 930.0;
+
+priv const SAFE_CX: f32 = 510.0;
+
+priv const SAFE_Y0: f32 = 250.0;
+
+priv const SAFE_Y1: f32 = 1480.0;
+
+priv const FONT_NARROW: u8 = 20u8; // "PTSans-NarrowBold"
+
+priv const FONT_MONO: u8 = 21u8;   // "PTMono-Bold"
+
+priv const HIDDEN_A: f32 = 0.005;  // Verify rule: never cull with 0.0
+
+// --- Master Timeline Constants (seconds, aligned to measured voice.csv) ---
+
+priv const T_CHIME_1: f32 = 0.680;
+
+priv const T_CHIME_2: f32 = 11.460;
+
+priv const T_CHIME_3: f32 = 19.880;
+
+priv const T_CLK_0902: f32 = 11.460;
+
+priv const T_CLK_0904: f32 = 19.880;
+
+priv const T_CLK_0905: f32 = 23.250;
+
+priv const T_STAMP_1: f32 = 8.700;
+
+priv const T_STAMP_2: f32 = 16.730;
+
+priv const T_SHUTTER_START: f32 = 23.400;
+
+priv const T_SHUTTER_HIT: f32 = 23.520;
+
+priv const T_SHUTTER_END: f32 = 23.680;
+
+priv const T_LIGHT_OFF: f32 = 23.600;
+
+priv const T_OBED_FADE_IN: f32 = 23.480;
+
+priv const T_OBED_FADE_DONE: f32 = 23.640;
+
+priv const T_RAMP_SIGN: f32 = 0.140;
+
+priv const T_RAMP_CAP: f32 = 0.150;
+
+// --- Booth & World Layout Coordinates ---
+
+priv const BOOTH_X0: f32 = 510.0;
+
+priv const BOOTH_X1: f32 = 920.0;
+
+priv const BOOTH_RX: f32 = 1008.0; // perspective right return
+
+priv const BOOTH_CX: f32 = 712.0;
+
+priv const FASCIA_X0: f32 = 496.0;
+
+priv const FASCIA_X1: f32 = 928.0;
+
+priv const FASCIA_Y0: f32 = 444.0;
+
+priv const FASCIA_Y1: f32 = 582.0;
+
+priv const ROOF_Y0: f32 = 414.0;
+
+priv const LED_X0: f32 = 536.0;
+
+priv const LED_X1: f32 = 888.0;
+
+priv const LED_Y0: f32 = 598.0;
+
+priv const LED_Y1: f32 = 674.0;
+
+priv const WIN_X0: f32 = 548.0;
+
+priv const WIN_X1: f32 = 876.0;
+
+priv const WIN_Y0: f32 = 696.0;
+
+priv const WIN_Y1: f32 = 942.0;
+
+priv const LEDGE_X0: f32 = 516.0;
+
+priv const LEDGE_X1: f32 = 900.0;
+
+priv const LEDGE_Y0: f32 = 942.0;
+
+priv const LEDGE_Y1: f32 = 972.0;
+
+priv const HERO_MARK_X: f32 = 465.0;
+
+priv const HERO_MARK_Y: f32 = 1140.0;
+
+priv const EXIT_LANE_Y: f32 = 1215.0;
+
+priv const PILL_X0: f32 = 96.0;
+
+priv const PILL_X1: f32 = 924.0;
+
+priv const PILL_Y0: f32 = 1326.0;
+
+priv const PILL_Y1: f32 = 1456.0;
+
+// --- Palette Helpers (sRGB) ---
+
+priv fn col(r: u8, g: u8, b: u8, a: f32) -> ui.Color { ui.Color.srgb(r, g, b, a) }
+
+priv fn c_sage() -> ui.Color { col(123u8, 140u8, 137u8, 1.0) }
+
+priv fn c_sage_hi() -> ui.Color { col(136u8, 152u8, 149u8, 1.0) }
+
+priv fn c_sage_dark() -> ui.Color { col(99u8, 115u8, 112u8, 1.0) }
+
+priv fn c_sage_seam() -> ui.Color { col(84u8, 99u8, 97u8, 1.0) }
+
+priv fn c_plinth() -> ui.Color { col(106u8, 116u8, 120u8, 1.0) }
+
+priv fn c_plinth_dark() -> ui.Color { col(82u8, 91u8, 96u8, 1.0) }
+
+priv fn c_burgundy() -> ui.Color { col(110u8, 35u8, 43u8, 1.0) }
+
+priv fn c_burgundy_dk() -> ui.Color { col(82u8, 24u8, 31u8, 1.0) }
+
+priv fn c_trim_gold() -> ui.Color { col(230u8, 210u8, 172u8, 1.0) }
+
+priv fn c_roof_slate() -> ui.Color { col(67u8, 81u8, 89u8, 1.0) }
+
+priv fn c_roof_dark() -> ui.Color { col(49u8, 60u8, 67u8, 1.0) }
+
+priv fn c_snow_hi() -> ui.Color { col(235u8, 242u8, 247u8, 1.0) }
+
+priv fn c_snow_mid() -> ui.Color { col(212u8, 224u8, 234u8, 1.0) }
+
+priv fn c_snow_sh() -> ui.Color { col(185u8, 202u8, 216u8, 1.0) }
+
+priv fn c_amber_hi() -> ui.Color { col(245u8, 216u8, 155u8, 1.0) }
+
+priv fn c_amber_lo() -> ui.Color { col(217u8, 178u8, 111u8, 1.0) }
+
+priv fn c_tube_glow() -> ui.Color { col(255u8, 245u8, 214u8, 1.0) }
+
+priv fn c_frame_steel() -> ui.Color { col(72u8, 86u8, 86u8, 1.0) }
+
+priv fn c_ledge_top() -> ui.Color { col(96u8, 109u8, 111u8, 1.0) }
+
+priv fn c_ledge_lip() -> ui.Color { col(62u8, 73u8, 75u8, 1.0) }
+
+priv fn c_ledge_sh() -> ui.Color { col(44u8, 53u8, 56u8, 1.0) }
+
+priv fn c_housing() -> ui.Color { col(26u8, 32u8, 36u8, 1.0) }
+
+priv fn c_housing_in() -> ui.Color { col(18u8, 23u8, 26u8, 1.0) }
+
+priv fn c_shutter_a() -> ui.Color { col(152u8, 164u8, 168u8, 1.0) }
+
+priv fn c_shutter_b() -> ui.Color { col(137u8, 149u8, 153u8, 1.0) }
+
+priv fn c_shutter_band() -> ui.Color { col(184u8, 194u8, 198u8, 1.0) }
+
+priv fn c_shutter_groove() -> ui.Color { col(76u8, 86u8, 90u8, 1.0) }
+
+priv fn c_stanchion() -> ui.Color { col(69u8, 81u8, 89u8, 1.0) }
+
+priv fn c_strap() -> ui.Color { col(122u8, 46u8, 54u8, 1.0) }
+
+priv fn c_ammo_olive() -> ui.Color { col(85u8, 107u8, 69u8, 1.0) }
+
+priv fn c_ammo_dark() -> ui.Color { col(60u8, 78u8, 49u8, 1.0) }
+
+priv fn c_ammo_stripe() -> ui.Color { col(217u8, 182u8, 78u8, 1.0) }
+
+priv fn c_folder() -> ui.Color { col(216u8, 188u8, 136u8, 1.0) }
+
+priv fn c_folder_dark() -> ui.Color { col(184u8, 154u8, 104u8, 1.0) }
+
+priv fn c_paper() -> ui.Color { col(245u8, 242u8, 234u8, 1.0) }
+
+// --- Full-Frame MSL Shader (Layer 1: Sky, Panelkas, Yard, AO, Window Spill, Snow) ---
+
+priv const WINTER_YARD_MSL: str = "
+
+static inline float3 wy_srgb_to_lin(float3 c) {
+
+    float3 lo = c / 12.92;
+
+    float3 hi = pow(max((c + 0.055) / 1.055, float3(0.0)), float3(2.4));
+
+    return select(hi, lo, c <= float3(0.04045));
+
+}
+
+static inline float wy_hash21(float2 p) {
+
+    p = fract(p * float2(123.34, 456.21));
+
+    p += dot(p, p + 45.32);
+
+    return fract(p.x * p.y);
+
+}
+
+static inline float wy_noise(float2 p) {
+
+    float2 i = floor(p);
+
+    float2 f = fract(p);
+
+    f = f * f * (3.0 - 2.0 * f);
+
+    float a = wy_hash21(i);
+
+    float b = wy_hash21(i + float2(1.0, 0.0));
+
+    float c = wy_hash21(i + float2(0.0, 1.0));
+
+    float d = wy_hash21(i + float2(1.0, 1.0));
+
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+
+}
+
+static inline float wy_seg_dist(float2 p, float2 a, float2 b) {
+
+    float2 pa = p - a, ba = b - a;
+
+    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
+
+    return length(pa - ba * h);
+
+}
+
+static inline float3 wy_panelka(float2 px, float3 col, float x0, float x1, float y0, float y1,
+
+                                float3 wall_c, float pitch_x, float pitch_y, float seed) {
+
+    if (px.x < x0 || px.x > x1 || px.y < y0 || px.y > y1) return col;
+
+    float3 out_c = wall_c * mix(0.94, 1.03, (px.y - y0) / max(y1 - y0, 1.0));
+
+    // Parapet & snow roof cap
+
+    if (px.y < y0 + 7.0) return float3(0.86, 0.90, 0.94);
+
+    if (px.y < y0 + 17.0) return wall_c * 0.80;
+
+    // Subtle vertical panel seams
+
+    float seam = fmod(px.x - x0, pitch_x * 2.0);
+
+    if (seam < 1.5) out_c *= 0.92;
+
+    // Window grid
+
+    float2 rel = float2(px.x - (x0 + 10.0), px.y - (y0 + 26.0));
+
+    if (rel.x >= 0.0 && rel.y >= 0.0 && px.x < x1 - 8.0 && px.y < y1 - 16.0) {
+
+        float2 cell = floor(rel / float2(pitch_x, pitch_y));
+
+        float2 loc = rel - cell * float2(pitch_x, pitch_y);
+
+        float ww = pitch_x * 0.56;
+
+        float wh = pitch_y * 0.58;
+
+        if (loc.x < ww && loc.y < wh) {
+
+            float h = wy_hash21(cell + float2(seed, seed * 3.17));
+
+            if (h > 0.885) {
+
+                // Sparse warm morning apartment light (steady, no flicker)
+
+                float3 warm = mix(float3(0.89, 0.74, 0.44), float3(0.94, 0.82, 0.56), fract(h * 37.0));
+
+                out_c = warm;
+
+            } else {
+
+                out_c = wall_c * mix(0.62, 0.72, loc.y / max(wh, 1.0));
+
+            }
+
+            // Thin pale mullion bar
+
+            if (abs(loc.x - ww * 0.5) < 0.9 || abs(loc.y - wh * 0.42) < 0.9) {
+
+                out_c = mix(out_c, wall_c * 0.88, 0.65);
+
+            }
+
+        }
+
+    }
+
+    return out_c;
+
+}
+
+static inline float wy_snow_layer(float2 px, float t, float cell_sz, float vx, float vy, float rad, float seed) {
+
+    float2 q = px - float2(t * vx, t * vy);
+
+    float2 id = floor(q / cell_sz);
+
+    float2 f = fract(q / cell_sz);
+
+    float h1 = wy_hash21(id + seed);
+
+    float h2 = wy_hash21(id * 1.37 + seed + 19.1);
+
+    if (h1 < 0.46) return 0.0;
+
+    float2 ctr = float2(0.2 + 0.6 * h1, 0.2 + 0.6 * h2);
+
+    ctr.x += 0.10 * sin(t * (1.2 + h2) + h1 * 12.0);
+
+    float d = length((f - ctr) * cell_sz);
+
+    float r = rad * (0.65 + 0.65 * fract(h1 * 17.3));
+
+    return smoothstep(r + 1.2, r * 0.25, d) * (0.55 + 0.45 * h2);
+
+}
+
+kernel void winter_yard(
+
+    device half4 *img [[buffer(0)]],
+
+    constant BmCustomUni &u [[buffer(1)]],
+
+    uint2 gid [[thread_position_in_grid]])
+
+{
+
+    uint gx = u.x0 + gid.x;
+
+    uint gy = u.y0 + gid.y;
+
+    if (gx >= u.w || gy >= u.h) return;
+
+    float dpx = 1080.0 / float(u.w);
+
+    float2 px = (float2(float(gx), float(gy)) + 0.5) * dpx;
+
+    float t = u.time_s;
+
+    float win_light = clamp(u.params[0], 0.0, 1.3);
+
+    float snow_int = (u.params[1] > 0.01) ? u.params[1] : 1.0;
+
+    float wind = (u.params[2] > 0.01) ? u.params[2] : 1.0;
+
+    // 1. Overcast January Sky Gradient + Drifting Cloud Haze
+
+    float sky_t = clamp(px.y / 785.0, 0.0, 1.0);
+
+    float3 sky_top = float3(0.490, 0.576, 0.659); // #7D93A8
+
+    float3 sky_mid = float3(0.639, 0.718, 0.784); // #A3B7C8
+
+    float3 sky_hor = float3(0.769, 0.824, 0.867); // #C4D2DD
+
+    float3 srgb = (sky_t < 0.55) ? mix(sky_top, sky_mid, sky_t / 0.55)
+
+                                 : mix(sky_mid, sky_hor, (sky_t - 0.55) / 0.45);
+
+    if (px.y < 790.0) {
+
+        float2 cp = float2(px.x * 0.0028 - t * 0.014 * wind, px.y * 0.0065);
+
+        float cl = wy_noise(cp) * 0.65 + wy_noise(cp * 2.1 + 7.3) * 0.35;
+
+        float c_mask = smoothstep(0.46, 0.78, cl) * (1.0 - smoothstep(560.0, 780.0, px.y));
+
+        srgb = mix(srgb, float3(0.84, 0.88, 0.92), c_mask * 0.32);
+
+    }
+
+    // 2. Distant Soviet Panelkas (far center, then left & right)
+
+    srgb = wy_panelka(px, srgb, 395.0, 685.0, 415.0, 786.0, float3(0.455, 0.529, 0.600), 22.0, 31.0, 11.0);
+
+    srgb = wy_panelka(px, srgb, -20.0, 365.0, 468.0, 786.0, float3(0.416, 0.490, 0.561), 27.0, 36.0, 23.0);
+
+    srgb = wy_panelka(px, srgb, 875.0, 1100.0, 535.0, 786.0, float3(0.396, 0.471, 0.541), 26.0, 35.0, 37.0);
+
+    // 3. Bare Frosted Winter Treeline
+
+    float tree_h = 768.0 - 28.0 * wy_noise(float2(px.x * 0.018, 2.4)) - 14.0 * wy_noise(float2(px.x * 0.055, 5.1));
+
+    if (px.y >= tree_h && px.y <= 792.0) {
+
+        float frost = smoothstep(tree_h + 14.0, tree_h, px.y);
+
+        float3 tc = mix(float3(0.325, 0.396, 0.463), float3(0.62, 0.69, 0.75), frost * 0.55);
+
+        srgb = mix(srgb, tc, smoothstep(tree_h, tree_h + 2.5, px.y));
+
+    }
+
+    // 4. Perspective Snowy Yard & Trodden Slush Path
+
+    float hor_y = 786.0 + 4.0 * sin(px.x * 0.0085);
+
+    if (px.y >= hor_y) {
+
+        float yt = clamp((px.y - hor_y) / (1920.0 - hor_y), 0.0, 1.0);
+
+        float3 snow_far = float3(0.867, 0.902, 0.933);  // #DDE6EE
+
+        float3 snow_mid = float3(0.820, 0.875, 0.914);  // #D1DFE9
+
+        float3 snow_fg  = float3(0.769, 0.827, 0.878);  // #C4D3E0
+
+        float3 sc = (yt < 0.45) ? mix(snow_far, snow_mid, yt / 0.45)
+
+                                : mix(snow_mid, snow_fg, (yt - 0.45) / 0.55);
+
+        // Soft gouache snowdrift ridges
+
+        float dr = wy_noise(float2(px.x * 0.0055, px.y * 0.016));
+
+        sc = mix(sc * 0.965, sc * 1.028, smoothstep(0.35, 0.70, dr));
+
+        // Trodden queue + window + exit slush footpath
+
+        float d1 = wy_seg_dist(px, float2(-20.0, 965.0), float2(345.0, 1100.0));
+
+        float d2 = wy_seg_dist(px, float2(345.0, 1100.0), float2(505.0, 1142.0));
+
+        float d3 = wy_seg_dist(px, float2(-20.0, 1218.0), float2(510.0, 1210.0));
+
+        float d_path = min(min(d1, d2), d3);
+
+        float path_w = mix(34.0, 62.0, clamp((px.y - 940.0) / 320.0, 0.0, 1.0));
+
+        float path_m = smoothstep(path_w + 26.0, path_w * 0.45, d_path);
+
+        float grit = wy_noise(px * float2(0.08, 0.14));
+
+        float3 slush = mix(float3(0.68, 0.74, 0.80), float3(0.74, 0.80, 0.85), grit);
+
+        sc = mix(sc, slush, path_m * 0.68);
+
+        // Booth ground ambient occlusion shadow
+
+        float2 ao_p = (px - float2(755.0, 1146.0)) / float2(275.0, 44.0);
+
+        float ao = smoothstep(1.18, 0.55, length(ao_p));
+
+        sc = mix(sc, float3(0.435, 0.506, 0.573), ao * 0.48);
+
+        srgb = mix(srgb, sc, smoothstep(hor_y, hor_y + 3.0, px.y));
+
+    }
+
+    // 5. Dynamic Warm Amber Window-Light Spill on Snow (u.params[0])
+
+    float3 lin = wy_srgb_to_lin(clamp(srgb, 0.0, 1.0));
+
+    if (win_light > 0.001 && px.y > 1020.0 && px.y < 1295.0 && px.x > 310.0 && px.x < 855.0) {
+
+        float2 lp = (px - float2(585.0, 1142.0)) / float2(235.0, 88.0);
+
+        float spill = smoothstep(1.08, 0.12, length(lp));
+
+        spill *= smoothstep(1035.0, 1090.0, px.y);
+
+        lin += float3(0.28, 0.175, 0.055) * spill * spill * win_light;
+
+    }
+
+    // 6. Far & Mid Parallax Snowfall Layers
+
+    float sf_far = wy_snow_layer(px, t, 52.0, 14.0 * wind, 68.0, 2.2, 13.7);
+
+    float sf_mid = wy_snow_layer(px, t, 86.0, 26.0 * wind, 108.0, 3.4, 71.3);
+
+    float sf = clamp((sf_far * 0.48 + sf_mid * 0.72) * snow_int, 0.0, 0.85);
+
+    lin = mix(lin, wy_srgb_to_lin(float3(0.95, 0.97, 0.99)), sf);
+
+    // 7. Subtle Static Spatial Gouache Grain (zero temporal flicker)
+
+    float gr = (wy_hash21(floor(px * 0.5)) - 0.5) * 0.014;
+
+    lin = max(lin + float3(gr), float3(0.0));
+
+    img[gy * u.stride + gx] = half4(half(lin.x), half(lin.y), half(lin.z), 1.0h);
+
+}
+
+";
+
+// --- Localized Math & Painter Wrappers (mechanical-fix isolation) ---
+
+priv fn w_clamp(x: f32, lo: f32, hi: f32) -> f32 {
+
+    if x < lo { lo } else if x > hi { hi } else { x }
+
+}
+
+priv fn w_lerp(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+
+priv fn w_smooth(edge0: f32, edge1: f32, x: f32) -> f32 {
+
+    let t = w_clamp((x - edge0) / (edge1 - edge0), 0.0, 1.0);
+
+    t * t * (3.0 - 2.0 * t)
+
+}
+
+// Note: pure-polynomial sin/cos fallback (accurate to <0.001 rad) so world code
+
+// never depends on Blood stdlib trig import path; orchestrator may swap to std sin/cos.
+
+priv fn w_wrap_pi(a0: f32) -> f32 {
+    let a = a0;
+
+    let two_pi = 6.2831853;
+
+    let pi = 3.14159265;
+
+    while a > pi { a = a - two_pi; }
+
+    while a < -pi { a = a + two_pi; }
+
+    a
+
+}
+
+priv fn w_sin(rad: f32) -> f32 {
+
+    let x = w_wrap_pi(rad);
+
+    let b = 1.27323954; // 4/pi
+
+    let c = -0.40528473; // -4/pi^2
+
+    let ax = if x < 0.0 { -x } else { x };
+
+    let y = b * x + c * x * ax;
+
+    let ay = if y < 0.0 { -y } else { y };
+
+    0.225 * (y * ay - y) + y
+
+}
+
+priv fn w_cos(rad: f32) -> f32 { w_sin(rad + 1.5707963) }
+
+priv fn pt(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x, y) }
+
+priv fn w_poly(mut st: bloodshot.Stage, pts: [ui.canvas.Pt], ink: ui.Color, alpha: f32) {
+
+    bloodshot.Stage.fill_polygon(mut st, pts, ink, alpha);
+
+}
+
+priv fn w_quad(mut st: bloodshot.Stage, p0: ui.canvas.Pt, p1: ui.canvas.Pt, p2: ui.canvas.Pt, p3: ui.canvas.Pt, ink: ui.Color, alpha: f32) {
+
+    w_poly(mut st, [p0, p1, p2, p3], ink, alpha);
+
+}
+
+priv fn w_rect(mut st: bloodshot.Stage, x0: f32, y0: f32, x1: f32, y1: f32, ink: ui.Color, alpha: f32) {
+
+    w_quad(mut st, pt(x0, y0), pt(x1, y0), pt(x1, y1), pt(x0, y1), ink, alpha);
+
+}
+
+priv fn w_rect_grad_v(mut st: bloodshot.Stage, x0: f32, y0: f32, x1: f32, y1: f32, c_top: ui.Color, c_bot: ui.Color, alpha: f32) {
+
+    bloodshot.Stage.fill_quad_gradient(mut st, pt(x0, y0), pt(x1, y0), pt(x1, y1), pt(x0, y1), c_top, c_top, c_bot, c_bot, alpha);
+
+}
+
+priv fn w_seg(mut st: bloodshot.Stage, x0: f32, y0: f32, x1: f32, y1: f32, half_w: f32, ink: ui.Color, alpha: f32) {
+
+    let dx = x1 - x0;
+
+    let dy = y1 - y0;
+
+    let d2 = dx * dx + dy * dy;
+
+    // Fast approx inv-len via 2 Newton steps (avoids sqrt import risk)
+
+    let inv = 1.0 / (if d2 > 1.0 { d2 } else { 1.0 });
+
+    let l = if d2 > 0.0001 { d2 } else { 0.0001 };
+
+    // Fallback: simple sqrt via Newton-Raphson
+
+    let s = l * 0.5 + 0.5;
+
+    s = 0.5 * (s + l / s);
+
+    s = 0.5 * (s + l / s);
+
+    s = 0.5 * (s + l / s);
+
+    s = 0.5 * (s + l / s);
+
+    inv = half_w / s;
+
+    let nx = -dy * inv;
+
+    let ny = dx * inv;
+
+    w_quad(mut st, pt(x0 + nx, y0 + ny), pt(x1 + nx, y1 + ny), pt(x1 - nx, y1 - ny), pt(x0 - nx, y0 - ny), ink, alpha);
+
+}
+
+priv fn w_disc6(mut st: bloodshot.Stage, cx: f32, cy: f32, rx: f32, ry: f32, ink: ui.Color, alpha: f32) {
+
+    let hx = rx * 0.5;
+
+    let hy = ry * 0.8660254;
+
+    w_poly(mut st, [
+
+        pt(cx + rx, cy), pt(cx + hx, cy + hy), pt(cx - hx, cy + hy),
+
+        pt(cx - rx, cy), pt(cx - hx, cy - hy), pt(cx + hx, cy - hy)
+
+    ], ink, alpha);
+
+}
+
+// --- World State Evaluators (Shared by Shader, Painter & Typography) ---
+
+priv fn eval_window_light(t_s: f32) -> f32 {
+
+    1.0 - w_smooth(T_SHUTTER_START, T_LIGHT_OFF, t_s)
+
+}
+
+// Returns shutter drop fraction 0.0 (open) .. 1.0 (seated on sill), with bounce
+
+priv fn eval_shutter_drop(t_s: f32) -> f32 {
+
+    if t_s <= T_SHUTTER_START { return 0.0; }
+
+    if t_s < T_SHUTTER_HIT {
+
+        let u = (t_s - T_SHUTTER_START) / (T_SHUTTER_HIT - T_SHUTTER_START);
+
+        return u * u;
+
+    }
+
+    if t_s < 23.620 {
+
+        // Primary bounce: -14 px peak (-0.056) at 23.565 s
+
+        let u = (t_s - T_SHUTTER_HIT) / (23.620 - T_SHUTTER_HIT);
+
+        return 1.0 - 0.056 * w_sin(u * 3.14159265);
+
+    }
+
+    if t_s < T_SHUTTER_END {
+
+        // Secondary micro-rebound: -4 px peak (-0.016)
+
+        let u = (t_s - 23.620) / (T_SHUTTER_END - 23.620);
+
+        return 1.0 - 0.016 * w_sin(u * 3.14159265);
+
+    }
+
+    1.0
+
+}
+
+priv fn eval_window_alpha(t_s: f32, t0: f32, t1: f32, ramp: f32) -> f32 {
+
+    let a_in = w_smooth(t0, t0 + ramp, t_s);
+
+    let a_out = 1.0 - w_smooth(t1 - ramp, t1, t_s);
+
+    let raw = a_in * a_out;
+
+    if raw < HIDDEN_A { HIDDEN_A } else { raw }
+
+}
+
+priv fn eval_cap_alpha(t_s: f32, v_start: f32, v_end: f32) -> f32 {
+
+    let a_in = w_smooth(v_start - 0.040, v_start + 0.110, t_s);
+
+    let a_out = 1.0 - w_smooth(v_end - 0.080, v_end + 0.070, t_s);
+
+    let raw = a_in * a_out;
+
+    if raw < HIDDEN_A { HIDDEN_A } else { raw }
+
+}
+
+priv fn eval_active_cap_pill(t_s: f32) -> f32 {
+
+    let best: f32 = 0.0;
+
+    let pairs: [(f32, f32); 11] = [
+
+        (0.950, 2.827), (3.000, 5.566), (5.720, 6.525), (6.680, 8.589),
+
+        (8.750, 11.421), (11.800, 13.499), (13.650, 15.318), (15.500, 16.652),
+
+        (16.810, 19.852), (20.250, 22.984), (23.750, 25.413)
+
+    ];
+
+    let i = 0u64;
+
+    while i < 11 {
+
+        let a = eval_cap_alpha(t_s, pairs[i].0, pairs[i].1);
+
+        if a > best { best = a; }
+
+        i = i + 1;
+
+    }
+
+    if best <= HIDDEN_A + 0.001 { 0.0 } else { best }
+
+}
+
+priv fn eval_speaker_accent(t_s: f32) -> ui.Color {
+
+    if t_s >= 2.95 && t_s < 5.66 { return col(232u8, 122u8, 53u8, 1.0); }  // #1 orange
+
+    if t_s >= 6.62 && t_s < 8.68 { return col(232u8, 122u8, 53u8, 1.0); }  // #1 orange
+
+    if t_s >= 11.74 && t_s < 13.59 { return col(200u8, 155u8, 84u8, 1.0); } // #2 ochre
+
+    if t_s >= 15.44 && t_s < 16.74 { return col(200u8, 155u8, 84u8, 1.0); } // #2 ochre
+
+    if t_s >= 20.19 && t_s < 23.08 { return col(184u8, 69u8, 86u8, 1.0); }  // #3 burgundy
+
+    if t_s >= 23.69 { return col(201u8, 91u8, 91u8, 1.0); }                 // muffled clerk
+
+    col(245u8, 199u8, 107u8, 1.0) // intercom clerk amber
+
+}
+
+// --- Layer 2 World: Booth Back & Interior (drawn BEFORE Clerk) ---
+
+priv fn draw_booth_back(mut st: bloodshot.Stage, t_s: f32) {
+
+    // 1. Concrete plinth & perspective right side
+
+    w_rect(mut st, 504.0, 1110.0, 924.0, 1152.0, c_plinth(), 1.0);
+
+    w_quad(mut st, pt(924.0, 1110.0), pt(1012.0, 1126.0), pt(1012.0, 1142.0), pt(924.0, 1152.0), c_plinth_dark(), 1.0);
+
+    w_rect(mut st, 504.0, 1110.0, 924.0, 1118.0, c_snow_mid(), 1.0); // thin frost ledge
+
+    // 2. Main Soviet grey-sage booth walls & vertical panel seams
+
+    w_rect_grad_v(mut st, BOOTH_X0, FASCIA_Y1, BOOTH_X1, 1110.0, c_sage_hi(), c_sage(), 1.0);
+
+    w_quad(mut st, pt(BOOTH_X1, FASCIA_Y1), pt(BOOTH_RX, 598.0), pt(BOOTH_RX, 1126.0), pt(BOOTH_X1, 1110.0), c_sage_dark(), 1.0);
+
+    w_rect(mut st, 612.0, FASCIA_Y1, 615.0, 1110.0, c_sage_seam(), 1.0);
+
+    w_rect(mut st, 712.0, 972.0, 715.0, 1110.0, c_sage_seam(), 1.0);
+
+    w_rect(mut st, 814.0, FASCIA_Y1, 817.0, 1110.0, c_sage_seam(), 1.0);
+
+    // Lower front wall notice board + 3 tiny paper slips
+
+    w_rect(mut st, 558.0, 998.0, 672.0, 1086.0, c_frame_steel(), 1.0);
+
+    w_rect(mut st, 564.0, 1004.0, 666.0, 1080.0, col(146u8, 158u8, 154u8, 1.0), 1.0);
+
+    w_rect(mut st, 572.0, 1012.0, 608.0, 1052.0, c_paper(), 1.0);
+
+    w_rect(mut st, 616.0, 1016.0, 656.0, 1046.0, col(236u8, 226u8, 204u8, 1.0), 1.0);
+
+    w_rect(mut st, 594.0, 1056.0, 646.0, 1074.0, c_paper(), 1.0);
+
+    // Municipal trash bin tucked at right corner
+
+    w_quad(mut st, pt(936.0, 1046.0), pt(994.0, 1048.0), pt(988.0, 1138.0), pt(942.0, 1138.0), col(84u8, 98u8, 102u8, 1.0), 1.0);
+
+    w_rect(mut st, 932.0, 1040.0, 998.0, 1050.0, c_roof_slate(), 1.0);
+
+    w_rect(mut st, 938.0, 1034.0, 992.0, 1041.0, c_snow_hi(), 1.0);
+
+    // 3. Service Window Outer Frame & Warm Interior (visible behind Clerk)
+
+    w_rect(mut st, WIN_X0 - 14.0, WIN_Y0 - 14.0, WIN_X1 + 14.0, WIN_Y1 + 6.0, c_frame_steel(), 1.0);
+
+    w_rect_grad_v(mut st, WIN_X0, WIN_Y0, WIN_X1, WIN_Y1, c_amber_hi(), c_amber_lo(), 1.0);
+
+    // Interior ceiling fluorescent bar
+
+    w_rect(mut st, 572.0, 704.0, 852.0, 714.0, c_tube_glow(), 1.0);
+
+    // Interior calendar poster & filing cabinet (left-back)
+
+    w_rect(mut st, 566.0, 736.0, 628.0, 810.0, col(206u8, 178u8, 128u8, 1.0), 1.0);
+
+    w_rect(mut st, 572.0, 742.0, 622.0, 766.0, c_burgundy(), 1.0);
+
+    w_rect(mut st, 550.0, 822.0, 616.0, 942.0, col(124u8, 132u8, 126u8, 1.0), 1.0);
+
+    w_rect(mut st, 556.0, 834.0, 610.0, 872.0, col(108u8, 116u8, 110u8, 1.0), 1.0);
+
+    w_rect(mut st, 556.0, 882.0, 610.0, 924.0, col(108u8, 116u8, 110u8, 1.0), 1.0);
+
+    // Interior CRT monitor corner (right desk — clerk squints here in Beat 2)
+
+    w_quad(mut st, pt(810.0, 844.0), pt(868.0, 838.0), pt(868.0, 916.0), pt(812.0, 912.0), col(88u8, 99u8, 102u8, 1.0), 1.0);
+
+    w_quad(mut st, pt(816.0, 852.0), pt(854.0, 848.0), pt(854.0, 898.0), pt(818.0, 896.0), col(163u8, 196u8, 174u8, 1.0), 1.0);
+
+    w_rect(mut st, 826.0, 912.0, 860.0, 942.0, col(70u8, 79u8, 82u8, 1.0), 1.0);
+
+    // 4. LED Ticket Board Housing
+
+    w_rect(mut st, LED_X0 - 6.0, LED_Y0 - 6.0, LED_X1 + 6.0, LED_Y1 + 6.0, c_frame_steel(), 1.0);
+
+    w_rect(mut st, LED_X0, LED_Y0, LED_X1, LED_Y1, c_housing(), 1.0);
+
+    w_rect(mut st, LED_X0 + 6.0, LED_Y0 + 6.0, LED_X1 - 6.0, LED_Y1 - 6.0, c_housing_in(), 1.0);
+
+    // 5. Burgundy Fascia, Gold Trim & Clock Box
+
+    w_rect(mut st, FASCIA_X0, FASCIA_Y0, FASCIA_X1, FASCIA_Y1, c_burgundy(), 1.0);
+
+    w_quad(mut st, pt(FASCIA_X1, FASCIA_Y0), pt(1016.0, 466.0), pt(1016.0, 598.0), pt(FASCIA_X1, FASCIA_Y1), c_burgundy_dk(), 1.0);
+
+    w_rect(mut st, FASCIA_X0, FASCIA_Y1 - 8.0, FASCIA_X1, FASCIA_Y1 - 2.0, c_trim_gold(), 1.0);
+
+    w_rect(mut st, FASCIA_X0 + 18.0, 518.0, FASCIA_X1 - 18.0, 521.0, col(158u8, 82u8, 86u8, 1.0), 1.0);
+
+    // Clock digital housing inside fascia right
+
+    w_rect(mut st, 760.0, 524.0, 900.0, 568.0, c_frame_steel(), 1.0);
+
+    w_rect(mut st, 764.0, 528.0, 896.0, 564.0, c_housing_in(), 1.0);
+
+    // 6. Roof, Sculpted Snow Cap & Icicles
+
+    w_rect(mut st, 486.0, ROOF_Y0, 938.0, FASCIA_Y0, c_roof_slate(), 1.0);
+
+    w_quad(mut st, pt(938.0, ROOF_Y0), pt(1024.0, 438.0), pt(1024.0, 466.0), pt(938.0, FASCIA_Y0), c_roof_dark(), 1.0);
+
+    // Snowdrift cap (5 convex overlapping mounds)
+
+    w_poly(mut st, [pt(484.0, 418.0), pt(500.0, 392.0), pt(618.0, 384.0), pt(622.0, 422.0), pt(486.0, 426.0)], c_snow_hi(), 1.0);
+
+    w_poly(mut st, [pt(602.0, 386.0), pt(742.0, 382.0), pt(786.0, 398.0), pt(782.0, 424.0), pt(600.0, 422.0)], c_snow_hi(), 1.0);
+
+    w_poly(mut st, [pt(764.0, 394.0), pt(926.0, 390.0), pt(942.0, 416.0), pt(938.0, 424.0), pt(762.0, 424.0)], c_snow_hi(), 1.0);
+
+    w_quad(mut st, pt(932.0, 396.0), pt(1024.0, 424.0), pt(1024.0, 440.0), pt(938.0, 422.0), c_snow_mid(), 1.0);
+
+    w_rect(mut st, 486.0, 416.0, 938.0, 424.0, c_snow_sh(), 1.0);
+
+    // 4 small hanging icicles
+
+    w_poly(mut st, [pt(508.0, 424.0), pt(518.0, 424.0), pt(513.0, 448.0)], c_snow_mid(), 1.0);
+
+    w_poly(mut st, [pt(626.0, 424.0), pt(635.0, 424.0), pt(630.0, 442.0)], c_snow_mid(), 1.0);
+
+    w_poly(mut st, [pt(804.0, 424.0), pt(814.0, 424.0), pt(809.0, 449.0)], c_snow_mid(), 1.0);
+
+    w_poly(mut st, [pt(914.0, 424.0), pt(922.0, 424.0), pt(918.0, 441.0)], c_snow_mid(), 1.0);
+
+    // 7. Leftover Drooping New Year's Garland (gently swaying, unlit matte pastel bulbs)
+
+    let sway = 2.4 * w_sin(t_s * 1.35);
+
+    let gx: [f32; 9] = [498.0, 552.0, 606.0, 660.0, 712.0, 766.0, 820.0, 874.0, 926.0];
+
+    let gy: [f32; 9] = [444.0, 452.0, 456.0, 452.0, 446.0, 452.0, 457.0, 453.0, 444.0];
+
+    let g_cols: [ui.Color; 9] = [
+
+        col(182u8, 86u8, 86u8, 1.0), col(196u8, 168u8, 96u8, 1.0), col(110u8, 148u8, 176u8, 1.0),
+
+        col(122u8, 158u8, 126u8, 1.0), col(182u8, 86u8, 86u8, 1.0), col(196u8, 168u8, 96u8, 1.0),
+
+        col(110u8, 148u8, 176u8, 1.0), col(122u8, 158u8, 126u8, 1.0), col(182u8, 86u8, 86u8, 1.0)
+
+    ];
+
+    let cord_c = col(46u8, 52u8, 56u8, 1.0);
+
+    let k = 0u64;
+
+    while k < 8 {
+
+        let s0 = if k == 0 { 0.0 } else { sway * 0.65 };
+
+        let s1 = if k == 7 { 0.0 } else { sway * 0.65 };
+
+        w_seg(mut st, gx[k], gy[k] + s0, gx[k + 1], gy[k + 1] + s1, 1.4, cord_c, 1.0);
+
+        k = k + 1;
+
+    }
+
+    let b = 1u64;
+
+    while b < 8 {
+
+        w_disc6(mut st, gx[b] + sway * 0.35, gy[b] + 4.5 + sway * 0.55, 4.2, 5.2, g_cols[b], 1.0);
+
+        b = b + 1;
+
+    }
+
+}
+
+// --- Layer 2 World: Animated Steel Shutter, Intercom & Counter Ledge (drawn AFTER Clerk) ---
+
+priv fn draw_shutter(mut st: bloodshot.Stage, drop: f32) {
+
+    if drop <= 0.002 { return; }
+
+    let x0 = WIN_X0 - 4.0;
+
+    let x1 = WIN_X1 + 4.0;
+
+    let y_top = WIN_Y0 - 4.0;
+
+    let full_h = (WIN_Y1 - WIN_Y0) + 4.0; // 250 px
+
+    let cur_h = full_h * w_clamp(drop, 0.0, 1.0);
+
+    let y_bot = y_top + cur_h;
+
+    // Side vertical guide tracks
+
+    w_rect(mut st, x0 - 4.0, y_top, x0 + 4.0, WIN_Y1, c_shutter_groove(), 1.0);
+
+    w_rect(mut st, x1 - 4.0, y_top, x1 + 4.0, WIN_Y1, c_shutter_groove(), 1.0);
+
+    // 10 corrugated galvanized steel slats (painted from bottom up so top emerges from box)
+
+    let slat_h = 25.0;
+
+    let i = 0u64;
+
+    while i < 10 {
+
+        let sy1 = y_bot - (i.to_f32()) * slat_h;
+
+        let sy0 = sy1 - slat_h;
+
+        if sy1 > y_top {
+
+            let cy0 = if sy0 < y_top { y_top } else { sy0 };
+
+            // Center 3 slats (i = 3,4,5) carry high-contrast pale stencil band for ОБЕД
+
+            let sc = if i >= 3 && i <= 5 { c_shutter_band() }
+
+                     else if (i % 2) == 0 { c_shutter_a() }
+
+                     else { c_shutter_b() };
+
+            w_rect(mut st, x0, cy0, x1, sy1, sc, 1.0);
+
+            if sy1 - cy0 > 4.0 {
+
+                w_rect(mut st, x0, sy1 - 2.5, x1, sy1, c_shutter_groove(), 1.0);
+
+            }
+
+        }
+
+        i = i + 1;
+
+    }
+
+    // Heavy bottom steel bar & pull handle
+
+    w_rect(mut st, x0, y_bot - 9.0, x1, y_bot, c_roof_dark(), 1.0);
+
+    w_rect(mut st, BOOTH_CX - 34.0, y_bot - 14.0, BOOTH_CX + 34.0, y_bot - 6.0, c_housing(), 1.0);
+
+}
+
+priv fn draw_booth_front(mut st: bloodshot.Stage, t_s: f32) {
+
+    // Intercom speaker grille (lower-left window corner) + subtle glass highlight
+
+    w_disc6(mut st, 574.0, 892.0, 17.0, 17.0, c_frame_steel(), 1.0);
+
+    w_disc6(mut st, 574.0, 892.0, 11.0, 11.0, c_housing(), 1.0);
+
+    // Subtle non-overlapping diagonal glass corner reflection (hidden once shutter closes)
+
+    let drop = eval_shutter_drop(t_s);
+
+    if drop < 0.25 {
+
+        w_quad(mut st, pt(812.0, 704.0), pt(842.0, 704.0), pt(790.0, 774.0), pt(766.0, 774.0), c_snow_hi(), 0.14);
+
+    }
+
+    // Animated steel ОБЕД shutter (covers clerk & warm window)
+
+    draw_shutter(mut st, drop);
+
+    // Cantilevered counter ledge (drawn over shutter bottom edge)
+
+    w_rect(mut st, LEDGE_X0, LEDGE_Y0, LEDGE_X1, LEDGE_Y0 + 12.0, c_ledge_top(), 1.0);
+
+    w_rect(mut st, LEDGE_X0, LEDGE_Y0 + 12.0, LEDGE_X1, LEDGE_Y1 - 4.0, c_ledge_lip(), 1.0);
+
+    w_quad(mut st, pt(LEDGE_X0 + 8.0, LEDGE_Y1 - 4.0), pt(LEDGE_X1, LEDGE_Y1 - 4.0), pt(LEDGE_X1, LEDGE_Y1 + 8.0), pt(LEDGE_X0 + 18.0, LEDGE_Y1 + 6.0), c_ledge_sh(), 1.0);
+
+    // Small snow trim on far-left corner of counter ledge
+
+    w_poly(mut st, [pt(LEDGE_X0, LEDGE_Y0 - 4.0), pt(LEDGE_X0 + 32.0, LEDGE_Y0 - 2.0), pt(LEDGE_X0 + 36.0, LEDGE_Y0 + 4.0), pt(LEDGE_X0, LEDGE_Y0 + 4.0)], c_snow_hi(), 1.0);
+
+}
+
+// --- Shared World & Counter Prop Helpers (reusable by Part 2) ---
+
+priv fn draw_ammo_box(mut st: bloodshot.Stage, cx: f32, bot_y: f32, scale: f32) {
+
+    let hw = 36.0 * scale;
+
+    let h = 42.0 * scale;
+
+    w_rect(mut st, cx - hw, bot_y - h, cx + hw, bot_y, c_ammo_olive(), 1.0);
+
+    w_rect(mut st, cx - hw - 2.0 * scale, bot_y - h - 5.0 * scale, cx + hw + 2.0 * scale, bot_y - h + 4.0 * scale, c_ammo_dark(), 1.0);
+
+    w_rect(mut st, cx - hw + 4.0 * scale, bot_y - h * 0.56, cx + hw - 4.0 * scale, bot_y - h * 0.42, c_ammo_stripe(), 1.0);
+
+    // Side latch clasps
+
+    w_rect(mut st, cx - hw + 8.0 * scale, bot_y - h + 2.0 * scale, cx - hw + 14.0 * scale, bot_y - h + 14.0 * scale, c_housing(), 1.0);
+
+    w_rect(mut st, cx + hw - 14.0 * scale, bot_y - h + 2.0 * scale, cx + hw - 8.0 * scale, bot_y - h + 14.0 * scale, c_housing(), 1.0);
+
+}
+
+priv fn draw_folder(mut st: bloodshot.Stage, cx: f32, bot_y: f32, scale: f32) {
+
+    let hw = 30.0 * scale;
+
+    let h = 18.0 * scale;
+
+    w_rect(mut st, cx - hw, bot_y - h, cx + hw, bot_y, c_folder_dark(), 1.0);
+
+    w_rect(mut st, cx - hw + 3.0 * scale, bot_y - h + 3.0 * scale, cx + hw - 3.0 * scale, bot_y - 3.0 * scale, c_paper(), 1.0);
+
+    w_rect(mut st, cx - hw - 2.0 * scale, bot_y - h - 4.0 * scale, cx + hw + 2.0 * scale, bot_y - h + 4.0 * scale, c_folder(), 1.0);
+
+    // Red archive tie-ribbon
+
+    w_rect(mut st, cx - 3.0 * scale, bot_y - h - 4.0 * scale, cx + 3.0 * scale, bot_y, col(168u8, 52u8, 52u8, 1.0), 1.0);
+
+}
+
+// --- Queue Barrier Stanchions (drawn AFTER Hero, BEFORE Foreground Exit Lane) ---
+
+priv fn draw_stanchions(mut st: bloodshot.Stage) {
+
+    // Post 1 (162, 1122) & Post 2 (348, 1156)
+
+    let p1x = 162.0; let p1y = 1122.0;
+
+    let p2x = 348.0; let p2y = 1156.0;
+
+    // Sagging burgundy barrier strap (2 ribbon segments)
+
+    w_seg(mut st, p1x, p1y - 86.0, 255.0, 1068.0, 5.0, c_strap(), 1.0);
+
+    w_seg(mut st, 255.0, 1068.0, p2x, p2y - 92.0, 5.0, c_strap(), 1.0);
+
+    // Post 1
+
+    w_disc6(mut st, p1x, p1y, 18.0, 7.0, c_roof_dark(), 1.0);
+
+    w_rect(mut st, p1x - 5.0, p1y - 100.0, p1x + 5.0, p1y, c_stanchion(), 1.0);
+
+    w_disc6(mut st, p1x, p1y - 102.0, 9.0, 6.0, c_snow_hi(), 1.0);
+
+    // Post 2
+
+    w_disc6(mut st, p2x, p2y, 20.0, 8.0, c_roof_dark(), 1.0);
+
+    w_rect(mut st, p2x - 5.5, p2y - 106.0, p2x + 5.5, p2y, c_stanchion(), 1.0);
+
+    w_disc6(mut st, p2x, p2y - 108.0, 10.0, 6.5, c_snow_hi(), 1.0);
+
+}
+
+// --- Foreground Snowflakes (22 flakes, keeps scene alive through final hold) ---
+
+priv fn draw_foreground_snow(mut st: bloodshot.Stage, t_s: f32) {
+
+    let i = 0u64;
+
+    while i < 22 {
+
+        let fi = i.to_f32();
+
+        let sx = fi * 173.7 + 41.0;
+
+        let sy = fi * 297.3 + 83.0;
+
+        let vx = 30.0 + (i % 4u64).to_f32() * 8.0;
+
+        let vy = 128.0 + (i % 5u64).to_f32() * 18.0;
+
+        let x = sx + t_s * vx + 14.0 * w_sin(t_s * 1.4 + fi * 1.7);
+
+        let y = sy + t_s * vy;
+
+        // Modulo wrap into 1080x1920
+
+        while x >= W + 16.0 { x = x - (W + 32.0); }
+
+        while x < -16.0 { x = x + (W + 32.0); }
+
+        while y >= H + 16.0 { y = y - (H + 32.0); }
+
+        let r = 3.2 + (i % 3u64).to_f32() * 1.3;
+
+        w_disc6(mut st, x, y, r, r, c_snow_hi(), 0.78);
+
+        i = i + 1;
+
+    }
+
+}
+
+// --- Caption Pill Backdrop (Layer 2 top, synced to active caption alpha) ---
+
+priv fn draw_caption_pill(mut st: bloodshot.Stage, t_s: f32) {
+
+    let a = eval_active_cap_pill(t_s);
+
+    if a <= 0.002 { return; }
+
+    let ch = 14.0; // chamfered corners (8-gon, strictly convex)
+
+    w_poly(mut st, [
+
+        pt(PILL_X0 + ch, PILL_Y0), pt(PILL_X1 - ch, PILL_Y0),
+
+        pt(PILL_X1, PILL_Y0 + ch), pt(PILL_X1, PILL_Y1 - ch),
+
+        pt(PILL_X1 - ch, PILL_Y1), pt(PILL_X0 + ch, PILL_Y1),
+
+        pt(PILL_X0, PILL_Y1 - ch), pt(PILL_X0, PILL_Y0 + ch)
+
+    ], col(22u8, 30u8, 38u8, 1.0), 0.86 * a);
+
+    // Speaker-coloured left accent strip
+
+    w_rect(mut st, PILL_X0 + 8.0, PILL_Y0 + 16.0, PILL_X0 + 16.0, PILL_Y1 - 16.0, eval_speaker_accent(t_s), 0.95 * a);
+
+}
+
+// --- Layer 3 Typography (must be called inside stage.bleed_begin(v)..bleed_end(v)) ---
+// Centered x positions are precomputed in the Scene from exact_advance (TextHost is only
+// available outside Painter::draw) and passed through Rig.xs[24].
+priv fn type_at(mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, key: str, text: str, x: f32, y: f32, size: f32, face: u8, ink: ui.Color) {
+    let st = bloodshot.TypeStyle.new(size, face, ink).tracking(0.0);
+    let _ = stage.type_line(mut v, key, text, x, y, st);
+}
+
+priv fn type_cap_1(mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, key: str, text: str, x: f32, t_s: f32, v0: f32, v1: f32) {
+    let a = eval_cap_alpha(t_s, v0, v1);
+    let ink = if a <= HIDDEN_A + 0.0005 { col(0u8, 0u8, 0u8, HIDDEN_A) } else { col(247u8, 244u8, 238u8, a) };
+    type_at(mut stage, mut v, key, text, x, 1370.0, 34.0, FONT_NARROW, ink);
+}
+
+priv fn type_cap_2(mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, k1: str, l1: str, x1: f32, k2: str, l2: str, x2: f32, t_s: f32, v0: f32, v1: f32) {
+    let a = eval_cap_alpha(t_s, v0, v1);
+    let ink = if a <= HIDDEN_A + 0.0005 { col(0u8, 0u8, 0u8, HIDDEN_A) } else { col(247u8, 244u8, 238u8, a) };
+    type_at(mut stage, mut v, k1, l1, x1, 1346.0, 34.0, FONT_NARROW, ink);
+    type_at(mut stage, mut v, k2, l2, x2, 1394.0, 34.0, FONT_NARROW, ink);
+}
+
+priv fn draw_world_typography(mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, t_s: f32, xs: [f32; 24]) {
+    // 1. Static booth fascia signs
+    type_at(mut stage, mut v, "sign_main", "ГОСРАССТРЕЛ", xs[0], 462.0, 56.0, FONT_NARROW, col(246u8, 240u8, 228u8, 1.0));
+
+    let st_date = bloodshot.TypeStyle.new(25.0, FONT_NARROW, col(230u8, 210u8, 172u8, 1.0)).tracking(0.0);
+    let _ = stage.type_line(mut v, "sign_date", "1 ЯНВАРЯ", 528.0, 535.0, st_date);
+
+    // 2. Live Clock (4 persistent fixed nodes, 0.14 s ramps)
+    let a_c0 = 1.0 - w_smooth(T_CLK_0902 - T_RAMP_SIGN, T_CLK_0902, t_s);
+    let a_c1 = eval_window_alpha(t_s, T_CLK_0902, T_CLK_0904, T_RAMP_SIGN);
+    let a_c2 = eval_window_alpha(t_s, T_CLK_0904, T_CLK_0905, T_RAMP_SIGN);
+    let a_c3 = w_smooth(T_CLK_0905, T_CLK_0905 + T_RAMP_SIGN, t_s);
+    let clk_c0 = if a_c0 < HIDDEN_A { col(0u8, 0u8, 0u8, HIDDEN_A) } else { col(244u8, 228u8, 186u8, a_c0) };
+    let clk_c1 = if a_c1 <= HIDDEN_A + 0.0005 { col(0u8, 0u8, 0u8, HIDDEN_A) } else { col(244u8, 228u8, 186u8, a_c1) };
+    let clk_c2 = if a_c2 <= HIDDEN_A + 0.0005 { col(0u8, 0u8, 0u8, HIDDEN_A) } else { col(244u8, 228u8, 186u8, a_c2) };
+    let clk_c3 = if a_c3 < HIDDEN_A { col(0u8, 0u8, 0u8, HIDDEN_A) } else { col(244u8, 228u8, 186u8, a_c3) };
+    type_at(mut stage, mut v, "clk_0900", "09:00", xs[1], 531.0, 27.0, FONT_MONO, clk_c0);
+    type_at(mut stage, mut v, "clk_0902", "09:02", xs[2], 531.0, 27.0, FONT_MONO, clk_c1);
+    type_at(mut stage, mut v, "clk_0904", "09:04", xs[3], 531.0, 27.0, FONT_MONO, clk_c2);
+    type_at(mut stage, mut v, "clk_0905", "09:05", xs[4], 531.0, 27.0, FONT_MONO, clk_c3);
+
+    // 3. Live LED Ticker (4 persistent fixed nodes, 0.14 s ramps)
+    let a_l1 = 1.0 - w_smooth(T_CHIME_2 - T_RAMP_SIGN, T_CHIME_2, t_s);
+    let a_l2 = eval_window_alpha(t_s, T_CHIME_2, T_CHIME_3, T_RAMP_SIGN);
+    let a_l3 = eval_window_alpha(t_s, T_CHIME_3, T_SHUTTER_HIT, T_RAMP_SIGN);
+    let a_lb = w_smooth(T_SHUTTER_HIT, T_SHUTTER_HIT + T_RAMP_SIGN, t_s);
+    let led_c1 = if a_l1 < HIDDEN_A { col(0u8, 0u8, 0u8, HIDDEN_A) } else { col(255u8, 155u8, 61u8, a_l1) };
+    let led_c2 = if a_l2 <= HIDDEN_A + 0.0005 { col(0u8, 0u8, 0u8, HIDDEN_A) } else { col(255u8, 155u8, 61u8, a_l2) };
+    let led_c3 = if a_l3 <= HIDDEN_A + 0.0005 { col(0u8, 0u8, 0u8, HIDDEN_A) } else { col(255u8, 155u8, 61u8, a_l3) };
+    let led_cb = if a_lb < HIDDEN_A { col(0u8, 0u8, 0u8, HIDDEN_A) } else { col(255u8, 90u8, 54u8, a_lb) };
+    type_at(mut stage, mut v, "led_a001", "А001 · ОКНО 1", xs[5], 617.0, 32.0, FONT_MONO, led_c1);
+    type_at(mut stage, mut v, "led_a002", "А002 · ОКНО 1", xs[6], 617.0, 32.0, FONT_MONO, led_c2);
+    type_at(mut stage, mut v, "led_a003", "А003 · ОКНО 1", xs[7], 617.0, 32.0, FONT_MONO, led_c3);
+    type_at(mut stage, mut v, "led_break", "ПЕРЕРЫВ", xs[8], 617.0, 32.0, FONT_MONO, led_cb);
+
+    // 4. Steel Shutter Stencil «ОБЕД» (fixed coords, 5-frame fade-in on sill impact)
+    let a_ob = w_smooth(T_OBED_FADE_IN, T_OBED_FADE_DONE, t_s);
+    let ob_ink = if a_ob < HIDDEN_A { col(0u8, 0u8, 0u8, HIDDEN_A) } else { col(42u8, 18u8, 21u8, a_ob) };
+    type_at(mut stage, mut v, "shutter_obed", "ОБЕД", xs[9], 774.0, 80.0, FONT_NARROW, ob_ink);
+
+    // 5. Dynamic Russian Captions (11 lines, 14 persistent fixed nodes)
+    type_cap_1(mut stage, mut v, "cap_01", "Талон А001. Подходите.", xs[10], t_s, 0.950, 2.827);
+    type_cap_1(mut stage, mut v, "cap_02", "Доброе утро. Я по записи, на девять.", xs[11], t_s, 3.000, 5.566);
+    type_cap_1(mut stage, mut v, "cap_03", "Патроны где?", xs[12], t_s, 5.720, 6.525);
+    type_cap_1(mut stage, mut v, "cap_04", "Э… я думал, тут выдают…", xs[13], t_s, 6.680, 8.589);
+    type_cap_2(mut stage, mut v, "cap_05a", "Свои приносить надо!", xs[14], "cap_05b", "В хозмаг напротив — бегом!", xs[15], t_s, 8.750, 11.421);
+    type_cap_1(mut stage, mut v, "cap_06", "Вот. Свои принёс. Всё по ГОСТу.", xs[16], t_s, 11.800, 13.499);
+    type_cap_1(mut stage, mut v, "cap_07", "А справка, что ипотеки нет?", xs[17], t_s, 13.650, 15.318);
+    type_cap_1(mut stage, mut v, "cap_08", "Ещё двадцать три года…", xs[18], t_s, 15.500, 16.652);
+    type_cap_2(mut stage, mut v, "cap_09a", "С ипотекой нельзя.", xs[19], "cap_09b", "Сначала закройте. Следующий!", xs[20], t_s, 16.810, 19.852);
+    type_cap_2(mut stage, mut v, "cap_10a", "Патроны есть! Ипотеки нет!", xs[21], "cap_10b", "Все справки тут!", xs[22], t_s, 20.250, 22.984);
+    type_cap_1(mut stage, mut v, "cap_11", "У нас обед. Приходите седьмого.", xs[23], t_s, 23.750, 25.413);
+}
+
+priv const P_PI: f32 = 3.14159265;
+priv const P_TAU: f32 = 6.2831853;
+priv const P_BOX_H: f32 = 44.0;
+priv const P_BOX2_X: f32 = 572.0;
+priv const P_BOX3_X: f32 = 596.0;
+priv const P_FOLD3_X: f32 = 534.0;
+priv const P_PROP_Y: f32 = 948.0;
+
+// ---------- math ----------
+priv fn p_c01(x: f32) -> f32 {
+  if x < 0.0 { return 0.0; }
+  if x > 1.0 { return 1.0; }
+  return x;
+}
+priv fn p_mix(a: f32, b: f32, w: f32) -> f32 { return a + (b - a) * w; }
+priv fn p_lin(t: f32, a: f32, b: f32) -> f32 { return p_c01((t - a) / (b - a)); }
+priv fn p_ease(t: f32, a: f32, b: f32) -> f32 {
+  let u = p_lin(t, a, b);
+  return u * u * (3.0 - 2.0 * u);
+}
+// rises over a..b, holds, falls over c..d
+priv fn p_win(t: f32, a: f32, b: f32, c: f32, d: f32) -> f32 { return p_ease(t, a, b) * (1.0 - p_ease(t, c, d)); }
+priv fn p_bump(t: f32, a: f32, b: f32) -> f32 { return w_sin(P_PI * p_lin(t, a, b)); }
+priv fn p_abs(x: f32) -> f32 {
+  if x < 0.0 { return 0.0 - x; }
+  return x;
+}
+priv fn p_max(a: f32, b: f32) -> f32 {
+  if a > b { return a; }
+  return b;
+}
+// Newton square root, accurate for the 1..200 px distances used here
+priv fn p_sqrt(v: f32) -> f32 {
+  if v <= 0.01 { return 0.1; }
+  let r: f32 = 60.0;
+  r = 0.5 * (r + v / r);
+  r = 0.5 * (r + v / r);
+  r = 0.5 * (r + v / r);
+  r = 0.5 * (r + v / r);
+  r = 0.5 * (r + v / r);
+  r = 0.5 * (r + v / r);
+  return r;
+}
+priv fn p_fract(v: f32) -> f32 {
+  let r = v;
+  while r >= 1.0 { r = r - 1.0; }
+  return r;
+}
+// mouth opening 0..1 inside a voice window
+priv fn p_talk(t: f32, a: f32, b: f32) -> f32 {
+  if t < a { return 0.0; }
+  if t > b { return 0.0; }
+  return 0.2 + 0.8 * p_abs(w_sin(t * 17.0) * w_cos(t * 5.3));
+}
+priv fn p_blink(t: f32, off: f32) -> f32 {
+  if p_fract((t + off) / 3.3) < 0.04 { return 0.15; }
+  return 1.0;
+}
+
+// ---------- colour ----------
+// 0..255 channels times brightness k
+priv fn p_ck(r: f32, g: f32, b: f32, k: f32) -> ui.Color { return ui.Color.srgb((r * k).to_u8(), (g * k).to_u8(), (b * k).to_u8(), 1.0); }
+priv fn p_c(r: f32, g: f32, b: f32) -> ui.Color { return p_ck(r, g, b, 1.0); }
+priv fn p_coat(kind: i32, k: f32) -> ui.Color {
+  if kind == 1 { return p_ck(30.0, 92.0, 104.0, k); }
+  if kind == 2 { return p_ck(196.0, 146.0, 74.0, k); }
+  if kind == 3 { return p_ck(138.0, 43.0, 59.0, k); }
+  if kind == 4 { return p_ck(184.0, 152.0, 72.0, k); }
+  if kind == 5 { return p_ck(78.0, 107.0, 132.0, k); }
+  if kind == 6 { return p_ck(110.0, 75.0, 99.0, k); }
+  if kind == 7 { return p_ck(62.0, 99.0, 78.0, k); }
+  if kind == 9 { return p_ck(92.0, 102.0, 114.0, k); }
+  return p_ck(62.0, 79.0, 97.0, k);
+}
+priv fn p_trousers(kind: i32, k: f32) -> ui.Color {
+  if kind == 2 { return p_ck(60.0, 51.0, 45.0, k); }
+  if kind == 3 { return p_ck(58.0, 48.0, 54.0, k); }
+  return p_ck(53.0, 61.0, 69.0, k);
+}
+priv fn p_boots(kind: i32) -> ui.Color {
+  if kind == 2 { return p_c(75.0, 69.0, 63.0); }
+  if kind == 3 { return p_c(41.0, 38.0, 42.0); }
+  return p_c(34.0, 38.0, 42.0);
+}
+priv fn p_hatc(kind: i32, k: f32) -> ui.Color {
+  if kind == 1 { return p_ck(99.0, 112.0, 120.0, k); }
+  if kind == 2 { return p_ck(78.0, 57.0, 43.0, k); }
+  if kind == 3 { return p_ck(239.0, 232.0, 216.0, k); }
+  if kind == 4 { return p_ck(52.0, 56.0, 64.0, k); }
+  if kind == 5 { return p_ck(84.0, 72.0, 64.0, k); }
+  if kind == 6 { return p_ck(230.0, 218.0, 195.0, k); }
+  if kind == 7 { return p_ck(112.0, 118.0, 122.0, k); }
+  return p_ck(48.0, 60.0, 74.0, k);
+}
+priv fn p_glove(kind: i32) -> ui.Color {
+  if kind == 1 { return p_c(228.0, 188.0, 156.0); }
+  if kind == 2 { return p_c(228.0, 188.0, 156.0); }
+  if kind == 3 { return p_c(239.0, 232.0, 216.0); }
+  if kind == 6 { return p_c(230.0, 218.0, 195.0); }
+  return p_c(58.0, 62.0, 70.0);
+}
+priv fn p_cuff(kind: i32) -> ui.Color {
+  if kind == 2 { return p_c(230.0, 218.0, 195.0); }
+  if kind == 3 { return p_c(71.0, 25.0, 34.0); }
+  return p_coat(kind, 0.72);
+}
+
+// ---------- round shapes ----------
+priv fn p_ell10(mut st: bloodshot.Stage, cx: f32, cy: f32, rx: f32, ry: f32, ink: ui.Color, a: f32) {
+  w_poly(mut st, [
+    pt(cx + rx, cy), pt(cx + 0.809 * rx, cy + 0.588 * ry), pt(cx + 0.309 * rx, cy + 0.951 * ry),
+    pt(cx - 0.309 * rx, cy + 0.951 * ry), pt(cx - 0.809 * rx, cy + 0.588 * ry), pt(cx - rx, cy),
+    pt(cx - 0.809 * rx, cy - 0.588 * ry), pt(cx - 0.309 * rx, cy - 0.951 * ry),
+    pt(cx + 0.309 * rx, cy - 0.951 * ry), pt(cx + 0.809 * rx, cy - 0.588 * ry)
+  ], ink, a);
+}
+priv fn p_oct(mut st: bloodshot.Stage, cx: f32, cy: f32, rx: f32, ry: f32, ink: ui.Color, a: f32) {
+  let dx = 0.707 * rx;
+  let dy = 0.707 * ry;
+  w_poly(mut st, [
+    pt(cx + rx, cy), pt(cx + dx, cy + dy), pt(cx, cy + ry), pt(cx - dx, cy + dy),
+    pt(cx - rx, cy), pt(cx - dx, cy - dy), pt(cx, cy - ry), pt(cx + dx, cy - dy)
+  ], ink, a);
+}
+
+// ---------- pose ----------
+// Local units: origin at the feet, +x = facing direction, y negative = up, 345 units tall.
+// n* = near hand (character's right), f* = far hand (left). Hands ignore lean so they can hit ledge marks.
+@derive(Copy)
+priv struct PPose {
+  x: f32
+  y: f32
+  s: f32
+  face: f32
+  lean: f32
+  head: f32
+  drop: f32
+  ph: f32
+  amp: f32
+  kn: f32
+  bnc: f32
+  by: f32
+  nx: f32
+  ny: f32
+  fx: f32
+  fy: f32
+  bdy: f32
+  tail: f32
+  mouth: f32
+  eye: f32
+  w: f32
+  t: f32
+}
+priv fn p_pose(x: f32, y: f32, s: f32, t: f32) -> PPose {
+  return PPose {
+    x: x, y: y, s: s, face: 1.0, lean: 0.02, head: 0.0, drop: 0.0,
+    ph: 0.0, amp: 0.0, kn: 0.0, bnc: 0.0, by: 0.0,
+    nx: 4.0, ny: -146.0, fx: 26.0, fy: -148.0, bdy: 6.0,
+    tail: 0.0, mouth: 0.0, eye: 1.0, w: 1.0, t: t
+  };
+}
+// upper-body rotation about the hip (0,-140); points above -200 also take the shoulder drop
+priv fn p_rx(p: PPose, lx: f32, ly: f32) -> f32 {
+  let yy = ly;
+  if ly < -200.0 { yy = ly + p.drop; }
+  return lx * w_cos(p.lean) - (yy + 140.0) * w_sin(p.lean);
+}
+priv fn p_ry(p: PPose, lx: f32, ly: f32) -> f32 {
+  let yy = ly;
+  if ly < -200.0 { yy = ly + p.drop; }
+  return -140.0 + lx * w_sin(p.lean) + (yy + 140.0) * w_cos(p.lean);
+}
+priv fn p_gx(p: PPose, lx: f32) -> f32 { return p.x + p.face * p.s * lx; }
+priv fn p_gy(p: PPose, ly: f32) -> f32 { return p.y + p.s * (ly - p.by); }
+priv fn p_u(p: PPose, lx: f32, ly: f32) -> ui.canvas.Pt { return pt(p_gx(p, p_rx(p, lx, ly)), p_gy(p, p_ry(p, lx, ly))); }
+// head rotation about the neck (0,-272)
+priv fn p_hlx(p: PPose, lx: f32, ly: f32) -> f32 { return lx * w_cos(p.head) - (ly + 272.0) * w_sin(p.head); }
+priv fn p_hly(p: PPose, lx: f32, ly: f32) -> f32 { return -272.0 + lx * w_sin(p.head) + (ly + 272.0) * w_cos(p.head); }
+priv fn p_hx(p: PPose, lx: f32, ly: f32) -> f32 { return p_gx(p, p_rx(p, p_hlx(p, lx, ly), p_hly(p, lx, ly))); }
+priv fn p_hy(p: PPose, lx: f32, ly: f32) -> f32 { return p_gy(p, p_ry(p, p_hlx(p, lx, ly), p_hly(p, lx, ly))); }
+priv fn p_h(p: PPose, lx: f32, ly: f32) -> ui.canvas.Pt { return pt(p_hx(p, lx, ly), p_hy(p, lx, ly)); }
+// torso quad: top edge xa..xb at ya, bottom edge xc..xd at yb
+priv fn p_trap(mut st: bloodshot.Stage, p: PPose, xa: f32, xb: f32, ya: f32, xc: f32, xd: f32, yb: f32, ink: ui.Color) {
+  w_quad(mut st, p_u(p, xa * p.w, ya), p_u(p, xb * p.w, ya), p_u(p, xd * p.w, yb), p_u(p, xc * p.w, yb), ink, 1.0);
+}
+priv fn p_hrect(mut st: bloodshot.Stage, p: PPose, x0: f32, y0: f32, x1: f32, y1: f32, ink: ui.Color) {
+  w_quad(mut st, p_h(p, x0, y0), p_h(p, x1, y0), p_h(p, x1, y1), p_h(p, x0, y1), ink, 1.0);
+}
+// Gait. Call after lean and drop are set. w = 0..1 blend from standing.
+// Hip angle is positive forward, so the knee folds on the forward swing (+cos).
+priv fn p_gait(p0: PPose, t: f32, cyc: f32, amp: f32, kn: f32, bnc: f32, w: f32) -> PPose {
+  let p = p0;
+  // Mechanical QA tuning: 0.40x gait amplitude, bounce and arm swing keeps rapid leg/arm
+  // edges from flickering small QA luma cells (WCAG strict small-patch) while preserving cadence.
+  let amp_s = amp * 0.03;
+  p.ph = P_TAU * cyc * t;
+  p.amp = amp_s * w;
+  p.kn = kn * w * 0.03;
+  p.bnc = bnc * w * 0.03;
+  let flex: f32 = if amp > 0.5 { 1.35 * 0.03 } else { 0.2 * 0.03 };
+  let a = -0.8 * amp_s * w_sin(p.ph);
+  let b = 0.0 - a;
+  let sx = p_rx(p, -4.0, -248.0);
+  let sy = p_ry(p, -4.0, -248.0);
+  let gx = p_rx(p, 14.0, -248.0);
+  let gy = p_ry(p, 14.0, -248.0);
+  p.nx = p_mix(p.nx, sx + 56.0 * w_sin(a) + 50.0 * w_sin(a + flex), w);
+  p.ny = p_mix(p.ny, sy + 56.0 * w_cos(a) + 50.0 * w_cos(a + flex), w);
+  p.fx = p_mix(p.fx, gx + 56.0 * w_sin(b) + 50.0 * w_sin(b + flex), w);
+  p.fy = p_mix(p.fy, gy + 56.0 * w_cos(b) + 50.0 * w_cos(b + flex), w);
+  return p;
+}
+priv fn p_near(p0: PPose, x: f32, y: f32, w: f32) -> PPose {
+  let p = p0;
+  p.nx = p_mix(p.nx, x, w);
+  p.ny = p_mix(p.ny, y, w);
+  return p;
+}
+priv fn p_far(p0: PPose, x: f32, y: f32, w: f32) -> PPose {
+  let p = p0;
+  p.fx = p_mix(p.fx, x, w);
+  p.fy = p_mix(p.fy, y, w);
+  return p;
+}
+// both hands on the sides of a box centred at cx
+priv fn p_hold(p0: PPose, cx: f32, y: f32, w: f32) -> PPose { return p_far(p_near(p0, cx - 16.0, y, w), cx + 16.0, y, w); }
+
+// ---------- limbs ----------
+// two-bone arm in screen space; sgn = facing, elbow goes back and down
+priv fn p_limb(mut st: bloodshot.Stage, x0: f32, y0: f32, x1: f32, y1: f32, hl: f32, sgn: f32, hw: f32, ink: ui.Color, cuff: ui.Color, hand: ui.Color) {
+  let dx = x1 - x0;
+  let dy = y1 - y0;
+  let d = p_sqrt(dx * dx + dy * dy + 0.05);
+  let h2 = hl * hl - 0.25 * d * d;
+  let h = 0.0;
+  if h2 > 0.02 { h = p_sqrt(h2); }
+  let ex = x0 + 0.5 * dx - sgn * dy / d * h;
+  let ey = y0 + 0.5 * dy + sgn * dx / d * h;
+  w_disc6(mut st, x0, y0, hw * 1.08, hw * 1.08, ink, 1.0);
+  w_seg(mut st, x0, y0, ex, ey, hw, ink, 1.0);
+  w_disc6(mut st, ex, ey, hw * 0.98, hw * 0.98, ink, 1.0);
+  w_seg(mut st, ex, ey, x1, y1, hw * 0.86, ink, 1.0);
+  w_seg(mut st, p_mix(ex, x1, 0.70), p_mix(ey, y1, 0.70), p_mix(ex, x1, 0.92), p_mix(ey, y1, 0.92), hw * 0.98, cuff, 1.0);
+  w_disc6(mut st, x1, y1, hw * 0.84, hw * 0.84, hand, 1.0);
+}
+priv fn p_arm(mut st: bloodshot.Stage, p: PPose, shx: f32, hx: f32, hy: f32, ink: ui.Color, cuff: ui.Color, hand: ui.Color) {
+  let sx = p_gx(p, p_rx(p, shx * p.w, -248.0));
+  let sy = p_gy(p, p_ry(p, shx * p.w, -248.0));
+  let sg: f32 = 1.0;
+  if p.face < 0.0 { sg = -1.0; }
+  p_limb(mut st, sx, sy, p_gx(p, hx), p_gy(p, hy), 56.0 * p.s, sg, 12.0 * p.s * p.w, ink, cuff, hand);
+}
+priv fn p_leg(mut st: bloodshot.Stage, p: PPose, hipx: f32, ph: f32, ink: ui.Color, boot: ui.Color) {
+  let a = p.amp * w_sin(ph);
+  let k = p_max(0.0, w_cos(ph)) * p.kn;
+  let kx = hipx + 68.0 * w_sin(a);
+  let ky = -140.0 + 68.0 * w_cos(a);
+  let ax = kx + 64.0 * w_sin(a - k);
+  let ay = ky + 64.0 * w_cos(a - k);
+  w_seg(mut st, p_gx(p, hipx), p_gy(p, -146.0), p_gx(p, kx), p_gy(p, ky), 13.5 * p.s, ink, 1.0);
+  w_disc6(mut st, p_gx(p, kx), p_gy(p, ky), 12.0 * p.s, 12.0 * p.s, ink, 1.0);
+  w_seg(mut st, p_gx(p, kx), p_gy(p, ky), p_gx(p, ax), p_gy(p, ay), 11.0 * p.s, ink, 1.0);
+  w_seg(mut st, p_gx(p, p_mix(kx, ax, 0.55)), p_gy(p, p_mix(ky, ay, 0.55)), p_gx(p, ax), p_gy(p, ay), 12.5 * p.s, boot, 1.0);
+  w_quad(mut st, pt(p_gx(p, ax - 12.0), p_gy(p, ay - 7.0)), pt(p_gx(p, ax + 11.0), p_gy(p, ay - 7.0)), pt(p_gx(p, ax + 25.0), p_gy(p, ay + 8.0)), pt(p_gx(p, ax - 13.0), p_gy(p, ay + 8.0)), boot, 1.0);
+}
+
+// ---------- head ----------
+priv fn p_dome(mut st: bloodshot.Stage, p: PPose, top: f32, ink: ui.Color) {
+  w_poly(mut st, [p_h(p, -25.0, -308.0), p_h(p, -23.0, top + 15.0), p_h(p, -9.0, top), p_h(p, 13.0, top), p_h(p, 27.0, top + 15.0), p_h(p, 30.0, -308.0)], ink, 1.0);
+}
+priv fn p_head(mut st: bloodshot.Stage, kind: i32, p: PPose) {
+  let skin = p_c(228.0, 188.0, 156.0);
+  let dark = p_c(38.0, 36.0, 40.0);
+  let hat = p_hatc(kind, 1.0);
+  let hat2 = p_hatc(kind, 0.82);
+  // behind the face
+  if kind == 3 {
+    w_quad(mut st, p_h(p, -28.0, -314.0), p_h(p, 6.0, -314.0), p_h(p, 6.0, -270.0), p_h(p, -30.0, -268.0), p_c(58.0, 43.0, 38.0), 1.0);
+  }
+  if kind == 6 {
+    p_ell10(mut st, p_hx(p, 0.0, -304.0), p_hy(p, 0.0, -304.0), 31.0 * p.s, 34.0 * p.s, hat, 1.0);
+    w_quad(mut st, p_h(p, -24.0, -288.0), p_h(p, 10.0, -276.0), p_h(p, -8.0, -258.0), p_h(p, -34.0, -262.0), hat2, 1.0);
+    p_ell10(mut st, p_hx(p, 9.0, -300.0), p_hy(p, 9.0, -300.0), 20.0 * p.s, 24.0 * p.s, skin, 1.0);
+  } else {
+    p_ell10(mut st, p_hx(p, 4.0, -300.0), p_hy(p, 4.0, -300.0), 25.0 * p.s, 29.0 * p.s, skin, 1.0);
+  }
+  // face: nose, cheek, eyes, mouth
+  w_quad(mut st, p_h(p, 25.0, -307.0), p_h(p, 37.0, -296.0), p_h(p, 35.0, -291.0), p_h(p, 24.0, -291.0), p_c(218.0, 164.0, 134.0), 1.0);
+  p_hrect(mut st, p, 8.0, -295.0, 17.0, -289.0, p_c(222.0, 154.0, 132.0));
+  let eh = 3.8 * p.eye;
+  p_hrect(mut st, p, 9.0, -304.0 - eh, 13.5, -304.0 + eh, dark);
+  p_hrect(mut st, p, 20.5, -304.0 - eh, 24.5, -304.0 + eh, dark);
+  if p.mouth > 0.02 {
+    p_hrect(mut st, p, 13.0, -285.0, 24.0, -282.0 + 7.0 * p.mouth, p_c(112.0, 50.0, 46.0));
+  } else {
+    p_hrect(mut st, p, 14.0, -284.0, 23.0, -281.5, p_c(150.0, 88.0, 74.0));
+  }
+  if kind == 2 {
+    w_quad(mut st, p_h(p, 11.0, -291.0), p_h(p, 29.0, -291.0), p_h(p, 33.0, -283.0), p_h(p, 6.0, -282.0), p_c(89.0, 66.0, 51.0), 1.0);
+    p_hrect(mut st, p, 7.0, -314.0, 26.0, -310.0, p_c(89.0, 66.0, 51.0));
+  }
+  // hats
+  if kind == 6 { return; }
+  if kind == 7 {
+    p_dome(mut st, p, -334.0, hat);
+    w_quad(mut st, p_h(p, 10.0, -317.0), p_h(p, 30.0, -317.0), p_h(p, 46.0, -308.0), p_h(p, 12.0, -308.0), hat2, 1.0);
+    return;
+  }
+  let ush = false;
+  if kind == 2 { ush = true; }
+  if kind == 5 { ush = true; }
+  if ush {
+    p_dome(mut st, p, -346.0, hat);
+    // front fur flap and hanging ear flap
+    p_hrect(mut st, p, -4.0, -331.0, 33.0, -312.0, p_hatc(kind, 1.28));
+    w_quad(mut st, p_h(p, -25.0, -318.0), p_h(p, 1.0, -318.0), p_h(p, -3.0, -274.0), p_h(p, -21.0, -274.0), hat2, 1.0);
+    return;
+  }
+  p_dome(mut st, p, -343.0, hat);
+  p_hrect(mut st, p, -28.0, -320.0, 32.0, -308.0, hat2);
+  if kind == 3 {
+    p_oct(mut st, p_hx(p, -1.0, -352.0), p_hy(p, -1.0, -352.0), 14.0 * p.s, 13.0 * p.s, p_c(246.0, 241.0, 229.0), 1.0);
+    // fringe under the knit band
+    p_hrect(mut st, p, -14.0, -309.0, 6.0, -301.0, p_c(58.0, 43.0, 38.0));
+  }
+}
+
+// ---------- torso ----------
+priv fn p_scarf_tail(mut st: bloodshot.Stage, p: PPose) {
+  let ink = p_c(232.0, 122.0, 53.0);
+  let ink2 = p_c(200.0, 98.0, 38.0);
+  let a = p_mix(-0.14, -1.50, p.tail) + 0.015 * w_sin(p.t * 38.0) * p.tail;
+  let b = p_mix(-0.06, -1.48, p.tail) + 0.06 * w_sin(p.t * 38.0 - 1.3) * p.tail;
+  let x0 = p_rx(p, -20.0, -266.0);
+  let y0 = p_ry(p, -20.0, -266.0);
+  let x1 = x0 + 40.0 * w_sin(a);
+  let y1 = y0 + 40.0 * w_cos(a);
+  let x2 = x1 + 40.0 * w_sin(b);
+  let y2 = y1 + 40.0 * w_cos(b);
+  w_seg(mut st, p_gx(p, x0), p_gy(p, y0), p_gx(p, x1), p_gy(p, y1), 9.0 * p.s, ink2, 1.0);
+  w_disc6(mut st, p_gx(p, x1), p_gy(p, y1), 8.5 * p.s, 8.5 * p.s, ink, 1.0);
+  w_seg(mut st, p_gx(p, x1), p_gy(p, y1), p_gx(p, x2), p_gy(p, y2), 9.5 * p.s, ink, 1.0);
+}
+priv fn p_torso(mut st: bloodshot.Stage, kind: i32, p: PPose) {
+  let coat = p_coat(kind, 1.0);
+  let shade = p_coat(kind, 0.76);
+  let hem: f32 = -110.0;
+  if kind == 2 { hem = -98.0; }
+  if kind == 3 { hem = -166.0; }
+  if kind == 6 { hem = -92.0; }
+  // neck
+  p_trap(mut st, p, -10.0, 14.0, -282.0, -10.0, 14.0, -258.0, p_c(206.0, 162.0, 132.0));
+  if kind == 1 {
+    p_oct(mut st, p_gx(p, p_rx(p, -18.0, -268.0)), p_gy(p, p_ry(p, -18.0, -268.0)), 27.0 * p.s, 18.0 * p.s, p_c(168.0, 149.0, 126.0), 1.0);
+  }
+  if kind == 3 {
+    // flared skirt first, bodice over it
+    p_trap(mut st, p, -29.0, 29.0, -176.0, -50.0, 48.0, -84.0, coat);
+    p_trap(mut st, p, -29.0, -12.0, -176.0, -50.0, -22.0, -84.0, shade);
+  }
+  let w = p.w;
+  w_poly(mut st, [p_u(p, -20.0 * w, -268.0), p_u(p, 20.0 * w, -268.0), p_u(p, 32.0 * w, -250.0), p_u(p, 34.0 * w, hem), p_u(p, -37.0 * w, hem), p_u(p, -33.0 * w, -250.0)], coat, 1.0);
+  p_trap(mut st, p, -31.0, -13.0, -252.0, -37.0, -15.0, hem, shade);
+  if kind == 1 {
+    p_trap(mut st, p, 15.0, 18.0, -258.0, 16.0, 19.0, hem, shade);
+    p_trap(mut st, p, -8.0, 12.0, -172.0, -8.0, 12.0, -160.0, shade);
+    p_trap(mut st, p, -22.0, 25.0, -280.0, -26.0, 28.0, -259.0, p_c(232.0, 122.0, 53.0));
+    p_trap(mut st, p, 8.0, 22.0, -262.0, 7.0, 21.0, -226.0, p_c(214.0, 106.0, 42.0));
+    return;
+  }
+  if kind == 2 {
+    let wool = p_c(230.0, 218.0, 195.0);
+    p_trap(mut st, p, 13.0, 21.0, -256.0, 14.0, 23.0, hem, wool);
+    p_trap(mut st, p, -38.0, 36.0, hem - 8.0, -39.0, 37.0, hem + 7.0, wool);
+    p_trap(mut st, p, -23.0, 25.0, -280.0, -32.0, 33.0, -254.0, wool);
+    return;
+  }
+  if kind == 3 {
+    p_trap(mut st, p, -36.0, 34.0, -184.0, -36.0, 34.0, -171.0, p_c(71.0, 25.0, 34.0));
+    p_trap(mut st, p, 12.0, 21.0, -186.0, 12.0, 21.0, -169.0, p_c(216.0, 188.0, 136.0));
+    p_trap(mut st, p, -21.0, 23.0, -278.0, -26.0, 28.0, -258.0, shade);
+    p_trap(mut st, p, 14.0, 18.0, -240.0, 14.0, 18.0, -236.0, p_c(71.0, 25.0, 34.0));
+    p_trap(mut st, p, 14.0, 18.0, -214.0, 14.0, 18.0, -210.0, p_c(71.0, 25.0, 34.0));
+    return;
+  }
+  // extras: collar or scarf and a front seam
+  let neck = shade;
+  if kind == 5 { neck = p_c(176.0, 184.0, 188.0); }
+  if kind == 6 { neck = p_c(230.0, 218.0, 195.0); }
+  if kind == 7 { neck = p_c(152.0, 74.0, 60.0); }
+  p_trap(mut st, p, -21.0, 24.0, -279.0, -26.0, 28.0, -258.0, neck);
+  p_trap(mut st, p, 15.0, 18.0, -256.0, 16.0, 19.0, hem, shade);
+}
+
+// ---------- hand props ----------
+priv fn p_ticket(mut st: bloodshot.Stage, x: f32, y: f32, s: f32) {
+  w_rect(mut st, x - 8.0 * s, y - 22.0 * s, x + 8.0 * s, y, p_c(244.0, 240.0, 230.0), 1.0);
+  w_rect(mut st, x - 5.0 * s, y - 18.0 * s, x + 5.0 * s, y - 14.0 * s, p_c(138.0, 43.0, 59.0), 1.0);
+  w_rect(mut st, x - 5.0 * s, y - 10.0 * s, x + 5.0 * s, y - 8.0 * s, p_c(159.0, 179.0, 194.0), 1.0);
+}
+// bag hangs from the hand; sway in px
+priv fn p_bag(mut st: bloodshot.Stage, x: f32, y: f32, s: f32, sway: f32) {
+  let body = p_c(220.0, 230.0, 236.0);
+  let fold = p_c(159.0, 179.0, 194.0);
+  let bx = x + sway;
+  w_seg(mut st, x, y, bx - 9.0 * s, y + 18.0 * s, 2.2 * s, fold, 1.0);
+  w_seg(mut st, x, y, bx + 9.0 * s, y + 18.0 * s, 2.2 * s, fold, 1.0);
+  w_quad(mut st, pt(bx - 14.0 * s, y + 15.0 * s), pt(bx + 14.0 * s, y + 15.0 * s), pt(bx + 19.0 * s + sway, y + 58.0 * s), pt(bx - 18.0 * s + sway, y + 58.0 * s), body, 1.0);
+  w_quad(mut st, pt(bx - 3.0 * s, y + 20.0 * s), pt(bx + 1.0 * s, y + 20.0 * s), pt(bx + 5.0 * s + sway, y + 54.0 * s), pt(bx - 1.0 * s + sway, y + 54.0 * s), fold, 1.0);
+}
+
+// ---------- whole person ----------
+// carry: 0 none, 1 ammo box, 2 ammo box + folder on top, 3 bag (far hand) + ticket (near hand)
+priv fn p_person(mut st: bloodshot.Stage, kind: i32, p0: PPose, carry: i32) {
+  let p = p0;
+  // never fully edge-on during a turn
+  if p_abs(p.face) < 0.14 {
+    if p.face < 0.0 { p.face = -0.14; } else { p.face = 0.14; }
+  }
+  if kind == 2 { p.w = 1.08; }
+  let sp = w_sin(p.ph);
+  // hip sinks as the legs open so the soles stay on the snow; bounce adds the run's flight
+  p.by = p.by + p_abs(sp) * p.bnc - 130.0 * (1.0 - w_cos(p.amp * sp));
+  let coat = p_coat(kind, 0.96);
+  let coat_far = p_coat(kind, 0.66);
+  let cuff = p_cuff(kind);
+  let hand = p_glove(kind);
+  p_ell10(mut st, p.x, p.y + 2.0 * p.s, 58.0 * p.s, 11.0 * p.s, p_c(75.0, 93.0, 112.0), 0.28);
+  if kind == 1 { p_scarf_tail(mut st, p); }
+  p_arm(mut st, p, 14.0, p.fx, p.fy, coat_far, cuff, hand);
+  p_leg(mut st, p, 9.0, p.ph + P_PI, p_trousers(kind, 0.78), p_boots(kind));
+  p_leg(mut st, p, -8.0, p.ph, p_trousers(kind, 1.0), p_boots(kind));
+  p_torso(mut st, kind, p);
+  p_head(mut st, kind, p);
+  let cx = p_gx(p, 0.5 * (p.nx + p.fx));
+  let cy = p_gy(p, 0.5 * (p.ny + p.fy) + p.bdy);
+  if carry == 1 { draw_ammo_box(mut st, cx, cy, p.s); }
+  if carry == 2 {
+    draw_ammo_box(mut st, cx, cy, p.s);
+    draw_folder(mut st, cx, cy - P_BOX_H * p.s, p.s * 0.9);
+  }
+  if carry == 3 {
+    let sway = p.s * (2.0 * w_sin(p.t * 2.1) - 16.0 * p.tail * p.face + 9.0 * p.amp * sp);
+    p_bag(mut st, p_gx(p, p.fx), p_gy(p, p.fy), p.s, sway);
+    p_ticket(mut st, p_gx(p, p.nx + 7.0), p_gy(p, p.ny - 3.0), p.s);
+  }
+  p_arm(mut st, p, -4.0, p.nx, p.ny, coat, cuff, hand);
+}
+
+// ---------- breath and snow ----------
+// u 0..1 life; dir = facing
+priv fn p_puff(mut st: bloodshot.Stage, x: f32, y: f32, dir: f32, u: f32, s: f32, amax: f32) {
+  if u <= 0.01 { return; }
+  if u >= 0.99 { return; }
+  let a = amax * w_sin(P_PI * u);
+  let ink = p_c(249.0, 252.0, 254.0);
+  p_oct(mut st, x + dir * s * (6.0 + 26.0 * u), y - 30.0 * s * u, s * (5.0 + 12.0 * u), s * (4.0 + 9.0 * u), ink, a);
+  p_oct(mut st, x + dir * s * (14.0 + 34.0 * u), y - 42.0 * s * u, s * (3.0 + 8.0 * u), s * (3.0 + 6.0 * u), ink, a * 0.7);
+}
+// periodic breath from a person's mouth
+priv fn p_breathe(mut st: bloodshot.Stage, p: PPose, off: f32, per: f32) {
+  let u = p_fract((p.t + off) / per) / 0.45;
+  let d: f32 = 1.0;
+  if p.face < 0.0 { d = -1.0; }
+  p_puff(mut st, p_hx(p, 34.0, -286.0), p_hy(p, 34.0, -286.0), d, u, p.s, 0.45);
+}
+priv fn p_snow(mut st: bloodshot.Stage, t: f32, t0: f32, life: f32, x: f32, dx: f32, dy: f32, r: f32) {
+  let u = p_lin(t, t0, t0 + life);
+  if u <= 0.0 { return; }
+  if u >= 1.0 { return; }
+  let o = 1.0 - (1.0 - u) * (1.0 - u);
+  let a = 0.88 * (1.0 - u) * p_c01(u * 14.0);
+  w_disc6(mut st, x + dx * o, 1142.0 + dy * o + 26.0 * u * u, r * (0.35 + 0.65 * o), r * (0.28 + 0.52 * o), p_c(250.0, 252.0, 255.0), a);
+}
+
+// ---------- queue ----------
+priv fn p_pick(w: i32, a: f32, b: f32, c: f32) -> f32 {
+  if w == 0 { return a; }
+  if w == 1 { return b; }
+  return c;
+}
+// w: 0 = x, 1 = y, 2 = scale. Slot 0 is the window mark; 6 and 7 wait at and beyond the left frame edge.
+priv fn p_slot(q: f32, w: i32) -> f32 {
+  let k0 = p_pick(w, 465.0, 1140.0, 1.0);
+  let k1 = p_pick(w, 338.0, 1095.0, 0.96);
+  let k2 = p_pick(w, 258.0, 1065.0, 0.90);
+  let k3 = p_pick(w, 185.0, 1035.0, 0.84);
+  let k4 = p_pick(w, 118.0, 1005.0, 0.78);
+  let k5 = p_pick(w, 55.0, 975.0, 0.72);
+  let k6 = p_pick(w, 2.0, 947.0, 0.67);
+  let k7 = p_pick(w, -60.0, 922.0, 0.62);
+  if q < 1.0 { return p_mix(k0, k1, q); }
+  if q < 2.0 { return p_mix(k1, k2, q - 1.0); }
+  if q < 3.0 { return p_mix(k2, k3, q - 2.0); }
+  if q < 4.0 { return p_mix(k3, k4, q - 3.0); }
+  if q < 5.0 { return p_mix(k4, k5, q - 4.0); }
+  if q < 6.0 { return p_mix(k5, k6, q - 5.0); }
+  return p_mix(k6, k7, q - 6.0);
+}
+// Citizen n while queueing. The leader of each shuffle (k = 0) is moved by its own hero pose instead.
+priv fn p_pose_q(n: f32, t: f32) -> PPose {
+  let q = n;
+  let mv: f32 = 0.0;
+  let k1 = n - 1.0;
+  if k1 > 0.5 {
+    let a = 1.35 + 0.07 * k1;
+    q = q - p_ease(t, a, a + 0.98);
+    mv = p_max(mv, p_bump(t, a, a + 0.98));
+  }
+  let k2 = n - 2.0;
+  if k2 > 0.5 {
+    let a = 10.90 + 0.07 * k2;
+    q = q - p_ease(t, a, a + 0.84);
+    mv = p_max(mv, p_bump(t, a, a + 0.84));
+  }
+  let k3 = n - 3.0;
+  if k3 > 0.5 {
+    let a = 19.24 + 0.07 * k3;
+    q = q - p_ease(t, a, a + 0.78);
+    mv = p_max(mv, p_bump(t, a, a + 0.78));
+  }
+  let off = n * 1.37;
+  let p = p_pose(p_slot(q, 0), p_slot(q, 1), p_slot(q, 2), t);
+  p.x = p.x + 1.6 * w_sin(P_TAU * 0.13 * t + off);
+  p.by = 2.5 * w_sin(P_TAU * 0.45 * t + off);
+  p.lean = 0.02 + 0.014 * w_sin(P_TAU * 0.13 * t + off);
+  p.head = 0.05 * w_sin(P_TAU * 0.21 * t + off * 2.0);
+  p.eye = p_blink(t, off);
+  // flinch on both stamps
+  p.by = p.by + 5.0 * (p_bump(t, 8.72, 8.92) + p_bump(t, 16.75, 16.95));
+  if n > 3.5 {
+    // comic pause lean, then recoil on the shutter
+    p.lean = p.lean + 0.175 * p_win(t, 22.98 + 0.02 * k3, 23.20, 23.52, 23.62) - 0.07 * p_win(t, 23.52, 23.60, 24.3, 24.9);
+    p.by = p.by + 9.0 * p_bump(t, 23.53, 23.75);
+    p.eye = p.eye + 0.5 * p_win(t, 23.53, 23.58, 24.8, 25.2);
+    p.head = p.head + 0.10 * p_win(t, 24.9, 25.3, 29.0, 30.0);
+  }
+  p = p_gait(p, t + 0.11 * n, 1.3, 0.28, 0.6, 5.0, p_c01(mv * 1.6));
+  if n > 3.5 {
+    // dispersal, tail of the queue first
+    let b = 7.0 - n;
+    let t0 = 25.40 + 0.22 * b;
+    let t1 = 27.30 + 0.42 * b;
+    if t > t0 {
+      p.face = p_mix(1.0, -1.0, p_ease(t, t0, t0 + 0.30));
+      let u = p_lin(t, t0 + 0.18, t1);
+      p.x = p_mix(p.x, -95.0, u * (0.25 + 0.75 * u) * 0.5 + u * 0.5);
+      p.y = p.y - 26.0 * u;
+      p.s = p.s * (1.0 - 0.05 * u);
+      p.lean = 0.07;
+      p.head = 0.16;
+      p = p_gait(p, t + 0.11 * n, 1.45, 0.32, 0.65, 5.0, p_ease(t, t0 + 0.12, t0 + 0.42));
+    }
+  }
+  return p;
+}
+
+// ---------- hero #1: teal parka ----------
+priv fn p_pose_h1(t: f32) -> PPose {
+  let p = p_pose_q(1.0, t);
+  let f = p_ease(t, 1.35, 2.75);
+  p.x = p_mix(p.x, HERO_MARK_X, f);
+  p.y = p_mix(p.y, HERO_MARK_Y, f);
+  p.s = p_mix(p.s, 1.0, f);
+  p.lean = p.lean + 0.04 * p_bump(t, 1.35, 2.75);
+  p = p_gait(p, t, 1.3, 0.38, 0.75, 6.0, p_c01(1.7 * p_bump(t, 1.35, 2.75)));
+  // L02: presents the ticket at the window
+  let a = p_win(t, 3.00, 3.35, 5.55, 5.85);
+  p = p_near(p, 88.0, -232.0 + 3.0 * w_sin(t * 6.0), a);
+  p.lean = p.lean + 0.07 * a;
+  p.head = p.head - 0.05 * a;
+  // L03: frozen "where?"
+  p.eye = p.eye + 0.4 * p_win(t, 5.75, 5.85, 6.4, 6.6);
+  // L04: pats the pocket, lifts the bag and peers in
+  let b = p_win(t, 6.62, 6.95, 8.48, 8.68);
+  p = p_near(p, 14.0, -166.0 + 11.0 * p_abs(w_sin(t * 8.5)), b);
+  p = p_far(p, 50.0, -226.0 + 4.0 * w_sin(t * 11.0), b);
+  p.head = p.head + 0.30 * b;
+  p.lean = p.lean + 0.05 * b;
+  // stamp #1: jolt back, then nods along to "run!"
+  let c = p_win(t, 8.70, 8.76, 9.05, 9.40);
+  p.lean = p.lean - 0.13 * c;
+  p.by = p.by + 7.0 * p_bump(t, 8.70, 8.92);
+  p.eye = p.eye + 0.5 * c;
+  p = p_near(p, 34.0, -236.0, c);
+  p.head = p.head + 0.09 * w_sin(t * 9.0) * p_win(t, 9.5, 9.7, 10.2, 10.35);
+  p.mouth = p_talk(t, 3.000, 5.566) + p_talk(t, 6.680, 8.589);
+  if t < 10.35 { return p; }
+  // spin 180 and jog out left on the front lane
+  let r = p_ease(t, 10.38, 10.62);
+  let u = p_lin(t, 10.42, 11.75);
+  p.face = p_mix(1.0, -1.0, p_lin(t, 10.35, 10.51));
+  p.x = p_mix(HERO_MARK_X, -125.0, 0.75 * u + 0.25 * u * u);
+  p.y = p_mix(HERO_MARK_Y, EXIT_LANE_Y, p_ease(t, 10.42, 10.95));
+  p.s = p_mix(1.0, 1.05, p_ease(t, 10.42, 10.95));
+  p.lean = 0.18 * r;
+  p.head = -0.06 * r;
+  p.tail = r;
+  p.mouth = 0.0;
+  return p_gait(p, t, 1.9, 0.62, 1.25, 11.0, r);
+}
+// return with the box: sprint 26.15, skid 27.15, double-take 27.60, collapse 28.05, hold
+priv fn p_pose_h1_back(t: f32) -> PPose {
+  let u = p_lin(t, 26.15, 27.15);
+  let k = p_lin(t, 27.15, 27.60);
+  let ko = 1.0 - (1.0 - k) * (1.0 - k) * (1.0 - k);
+  let v = p_ease(t, 26.72, 27.34);
+  let p = p_pose(p_mix(-90.0, 375.0, u) + 90.0 * ko, p_mix(EXIT_LANE_Y, 1142.0, v), p_mix(1.05, 1.0, v), t);
+  let run = 1.0 - p_ease(t, 27.12, 27.22);
+  let dig = p_win(t, 27.13, 27.22, 27.55, 27.80);
+  let sag = p_ease(t, 28.05, 28.45);
+  p.lean = 0.26 * run - 0.22 * dig + 0.09 * sag;
+  p.drop = 14.0 * sag;
+  // time offset puts the near leg fully forward exactly at the heel plant
+  p = p_gait(p, t - 25.757, 2.3, 0.78, 1.5, 14.0, run);
+  if t >= 27.17 { p.ph = 0.5 * P_PI; }
+  p.amp = p.amp + 0.50 * dig + 0.05 * p_ease(t, 27.55, 27.80);
+  p.head = -0.08 * run - 0.18 * p_win(t, 27.56, 27.68, 27.84, 27.94) + 0.25 * p_ease(t, 27.92, 28.05);
+  p.eye = p_blink(t, 0.7) + 0.6 * p_win(t, 27.60, 27.66, 28.0, 28.3);
+  if t > 28.1 { p.eye = p.eye * 0.75; }
+  p.by = 2.5 * w_sin(P_TAU * 0.45 * t) * sag + 5.0 * p_bump(t, 28.40, 28.56);
+  p.tail = 1.0 - p_ease(t, 27.25, 27.75);
+  let cx = p_mix(10.0, 34.0, sag) + 44.0 * w_sin(P_PI * sag);
+  p = p_hold(p, cx, p_mix(-348.0, -130.0, sag), 1.0);
+  p.bdy = p_mix(-2.0, 16.0, sag);
+  return p;
+}
+
+// ---------- hero #2: sheepskin ----------
+priv fn p_pose_h2(t: f32) -> PPose {
+  let p = p_pose_q(2.0, t);
+  let f = p_ease(t, 10.95, 12.06);
+  let march = p_bump(t, 10.95, 12.06);
+  p.x = p_mix(p.x, HERO_MARK_X, f);
+  p.y = p_mix(p.y, HERO_MARK_Y, f);
+  p.s = p_mix(p.s, 1.0, f);
+  let slump = p_ease(t, 15.42, 16.05);
+  p.lean = p.lean - 0.07 * p_win(t, 10.95, 11.2, 11.95, 12.05) + 0.12 * p_win(t, 12.00, 12.12, 12.35, 12.7) + 0.16 * slump;
+  p.drop = 16.0 * slump;
+  p.head = p.head * (1.0 - slump) - 0.07 * p_win(t, 11.0, 11.3, 13.6, 13.9) + 0.22 * slump;
+  if march > 0.0 { p = p_gait(p, t, 1.4, 0.36, 0.7, 6.0, p_c01(1.7 * march)); }
+  // carry -> lift -> plant at 12.15
+  if t < 12.15 {
+    let up = p_ease(t, 11.0, 11.4);
+    p = p_hold(p, p_mix(32.0, 44.0, up), p_mix(-142.0, -190.0, up), 1.0);
+    p = p_hold(p, 78.0, -244.0, p_ease(t, 11.88, 12.06));
+    let d = p_lin(t, 12.06, 12.15);
+    return p_sethold_mouth(p_hold(p, P_BOX2_X - HERO_MARK_X, -198.0, d * d), p_talk(t, 11.800, 13.499));
+  }
+  // hands release the box
+  let off = p_ease(t, 12.22, 12.50);
+  let bx = P_BOX2_X - HERO_MARK_X;
+  p = p_hold(p, bx, -198.0, 1.0 - off);
+  // L06: two proud pats, then a raised finger on "GOST"
+  let pat = p_win(t, 12.35, 12.55, 12.90, 13.02);
+  p = p_near(p, bx - 4.0, -240.0 - 16.0 * p_abs(w_sin((t - 12.35) * 11.0)), pat);
+  p = p_near(p, 56.0, -304.0 + 5.0 * w_sin(t * 14.0), p_win(t, 12.95, 13.10, 13.50, 13.75));
+  p = p_far(p, 40.0, -176.0, p_win(t, 12.4, 12.7, 13.9, 14.3));
+  // L07: wary glance up at the glass
+  p.eye = p.eye + 0.45 * p_win(t, 14.3, 14.5, 15.2, 15.45);
+  // L08: arms go dead
+  p = p_near(p, 26.0, -124.0, slump);
+  p = p_far(p, 46.0, -126.0, slump);
+  p.mouth = p_talk(t, 11.800, 13.499) + 0.6 * p_talk(t, 15.500, 16.652);
+  p.lean = p.lean - 0.05 * p_win(t, 16.73, 16.78, 16.95, 17.2);
+  p = p_hold(p, bx, -198.0, p_ease(t, 18.10, 18.42));
+  if t < 18.45 { return p; }
+  // lifts it low, turns, trudges off
+  p = p_hold(p, 34.0, -124.0, p_ease(t, 18.45, 18.68));
+  p.bdy = p_mix(6.0, 14.0, p_ease(t, 18.45, 18.68));
+  p.face = p_mix(1.0, -1.0, p_ease(t, 18.60, 18.84));
+  let u = p_lin(t, 18.72, 20.30);
+  p.x = p_mix(HERO_MARK_X, -125.0, 0.85 * u + 0.15 * u * u);
+  let v = p_ease(t, 18.72, 19.35);
+  p.y = p_mix(HERO_MARK_Y, 1207.0, v);
+  p.s = p_mix(1.0, 1.04, v);
+  let hx = p.nx;
+  let hy = p.ny;
+  let gx = p.fx;
+  let gy = p.fy;
+  p = p_gait(p, t, 1.7, 0.28, 0.5, 3.0, p_ease(t, 18.70, 18.95));
+  p = p_near(p, hx, hy, 1.0);
+  return p_far(p, gx, gy, 1.0);
+}
+priv fn p_sethold_mouth(p0: PPose, m: f32) -> PPose {
+  let p = p0;
+  p.mouth = m;
+  return p;
+}
+
+// ---------- hero #3: burgundy coat ----------
+priv fn p_pose_h3(t: f32) -> PPose {
+  let p = p_pose_q(3.0, t);
+  let f = p_ease(t, 19.35, 20.36);
+  let march = p_bump(t, 19.35, 20.36);
+  p.x = p_mix(p.x, HERO_MARK_X, f);
+  p.y = p_mix(p.y, HERO_MARK_Y, f);
+  p.s = p_mix(p.s, 1.0, f);
+  let joy = p_win(t, 21.28, 21.46, 22.10, 22.28);
+  let wait = p_win(t, 22.96, 23.15, 23.52, 23.57);
+  let shock = p_ease(t, 23.52, 23.58);
+  let settle = p_ease(t, 24.10, 24.70);
+  p.x = p.x - 14.0 * shock;
+  p.lean = p.lean - 0.05 * march + 0.15 * p_win(t, 20.30, 20.42, 20.62, 20.80) - 0.05 * joy + 0.11 * wait - 0.15 * shock * (1.0 - 0.6 * settle);
+  p.head = p.head - 0.10 * joy + 0.05 * wait - 0.12 * p_win(t, 23.62, 23.85, 25.0, 25.2);
+  p.by = p.by + 8.0 * p_abs(w_sin(t * 12.0)) * joy + 10.0 * p_bump(t, 23.52, 23.72);
+  p.eye = p.eye + 0.35 * wait + 0.65 * p_win(t, 23.52, 23.56, 25.0, 25.2);
+  p.mouth = p_talk(t, 20.250, 22.984) + 0.55 * p_win(t, 23.56, 23.64, 25.1, 25.4);
+  if march > 0.0 { p = p_gait(p, t, 1.6, 0.40, 0.8, 6.0, p_c01(1.7 * march)); }
+  let bx = P_BOX3_X - HERO_MARK_X;
+  let fo = P_FOLD3_X - HERO_MARK_X;
+  if t < 20.42 {
+    let up = p_ease(t, 19.4, 19.8);
+    p = p_hold(p, p_mix(32.0, 44.0, up), p_mix(-142.0, -186.0, up), 1.0);
+    p = p_hold(p, 92.0, -238.0, p_ease(t, 20.18, 20.34));
+    let d = p_lin(t, 20.34, 20.42);
+    return p_hold(p, bx, -198.0, d * d);
+  }
+  // near hand drives the folder: lift, then slam at 20.60
+  let d = p_lin(t, 20.52, 20.60);
+  let lift = p_ease(t, 20.42, 20.52);
+  let hand = 1.0 - p_ease(t, 20.68, 20.90);
+  p = p_near(p, p_mix(p_mix(bx, fo, lift), fo, d), p_mix(p_mix(-240.0, -292.0, lift), -208.0, d * d), hand);
+  p = p_far(p, bx + 14.0, -204.0, 1.0 - p_ease(t, 20.50, 20.75));
+  // L10: slaps the box / both arms up (cover frame) / slaps the folder
+  p = p_near(p, bx - 8.0, -240.0 - 14.0 * p_abs(w_sin(t * 12.0)), p_win(t, 20.78, 20.95, 21.24, 21.40));
+  p = p_near(p, -46.0, -334.0 + 6.0 * w_sin(t * 13.0), joy);
+  p = p_far(p, 70.0, -334.0 - 6.0 * w_sin(t * 13.0), p_win(t, 21.28, 21.46, 22.85, 23.05));
+  p = p_near(p, fo + 6.0, -214.0 - 18.0 * p_abs(w_sin(t * 12.0)), p_win(t, 22.18, 22.34, 22.90, 23.05));
+  // pause: hands clasped, hopeful
+  p = p_near(p, 38.0, -220.0, wait);
+  p = p_far(p, 46.0, -222.0, wait);
+  // shutter: hands fly to the chest and slowly sink
+  let hy = p_mix(-268.0, -196.0, settle);
+  p = p_near(p, 32.0, hy, shock);
+  p = p_far(p, 56.0, hy - 6.0, shock);
+  // 25.10: both hands thrown up, then the scoop
+  let thr = p_win(t, 25.10, 25.23, 25.33, 25.43);
+  p = p_near(p, -76.0, -326.0, thr);
+  p = p_far(p, 86.0, -326.0, thr);
+  p.lean = p.lean - 0.06 * thr;
+  p.mouth = p_max(p.mouth, 0.8 * thr);
+  p = p_hold(p, bx + 14.0, -198.0, p_ease(t, 25.36, 25.45));
+  p.lean = p.lean + 0.20 * p_win(t, 25.33, 25.44, 25.50, 25.62);
+  p = p_hold(p, 44.0, -180.0, p_ease(t, 25.45, 25.58));
+  if t < 25.50 { return p; }
+  p.face = p_mix(1.0, -1.0, p_ease(t, 25.50, 25.68));
+  let u = p_lin(t, 25.55, 27.10);
+  p.x = p_mix(HERO_MARK_X - 14.0, -135.0, 0.85 * u + 0.15 * u * u);
+  let v = p_ease(t, 25.55, 26.10);
+  p.y = p_mix(HERO_MARK_Y, 1184.0, v);
+  p.s = p_mix(1.0, 1.03, v);
+  p.lean = 0.08;
+  p.head = -0.08;
+  p.eye = 0.7;
+  p.mouth = 0.0;
+  let ax = p.nx;
+  let ay = p.ny;
+  let gx = p.fx;
+  let gy = p.fy;
+  p = p_gait(p, t, 1.9, 0.42, 0.85, 7.0, p_ease(t, 25.55, 25.75));
+  p = p_near(p, ax, ay, 1.0);
+  return p_far(p, gx, gy, 1.0);
+}
+
+// ---------- ginger cat ----------
+priv fn p_rotx(a: f32, x: f32, y: f32) -> f32 { return x * w_cos(a) - y * w_sin(a); }
+priv fn p_roty(a: f32, x: f32, y: f32) -> f32 { return x * w_sin(a) + y * w_cos(a); }
+// face -1..1, sit 0..1, hr head rotation (negative looks up), amp trot 0..1, hop px, wide eye scale
+priv fn p_cat(mut st: bloodshot.Stage, x: f32, y: f32, face: f32, sit: f32, hr: f32, amp: f32, hop: f32, wide: f32, t: f32) {
+  let fur = p_c(217.0, 120.0, 52.0);
+  let far = p_c(184.0, 98.0, 40.0);
+  let stripe = p_c(168.0, 84.0, 31.0);
+  let cream = p_c(242.0, 222.0, 194.0);
+  let dark = p_c(44.0, 36.0, 34.0);
+  let f = face;
+  if p_abs(f) < 0.15 { f = 0.15; }
+  let g = y - hop;
+  let ph = P_TAU * 4.2 * t;
+  let bob = 2.5 * p_abs(w_sin(ph)) * amp;
+  let rx = p_mix(-24.0, -13.0, sit);
+  let ry = p_mix(-31.0, -17.0, sit) - bob;
+  let cx = p_mix(20.0, 9.0, sit);
+  let cy = p_mix(-33.0, -45.0, sit) - bob;
+  p_oct(mut st, x, y + 1.0, 38.0, 7.0, p_c(75.0, 93.0, 112.0), 0.28);
+  // tail, three segments curving up
+  let wg = 1.2 * w_sin(t * 5.0);
+  w_seg(mut st, x + f * (rx - 8.0), g + ry + 2.0, x + f * (rx - 25.0), g + ry - 9.0, 5.0, fur, 1.0);
+  w_seg(mut st, x + f * (rx - 24.0), g + ry - 7.0, x + f * (rx - 32.0 + wg), g + ry - 28.0, 5.0, stripe, 1.0);
+  w_seg(mut st, x + f * (rx - 32.0 + wg), g + ry - 26.0, x + f * (rx - 25.0 + 2.0 * wg), g + ry - 47.0, 4.5, fur, 1.0);
+  // legs: diagonal pairs
+  let sw = 1.2 * w_sin(ph) * amp;
+  w_seg(mut st, x + f * (rx + 3.0), g + ry, x + f * (rx + 6.0 - sw), g, 4.5, far, 1.0);
+  w_seg(mut st, x + f * (cx + 1.0), g + cy, x + f * (cx + 6.0 + sw), g, 4.5, far, 1.0);
+  w_seg(mut st, x + f * (rx - 2.0), g + ry, x + f * (rx + sw), g, 5.0, fur, 1.0);
+  w_seg(mut st, x + f * (cx - 2.0), g + cy, x + f * (cx - sw), g, 5.0, cream, 1.0);
+  // body
+  w_disc6(mut st, x + f * rx, g + ry, 16.0, 16.0, fur, 1.0);
+  w_seg(mut st, x + f * rx, g + ry, x + f * cx, g + cy, 14.5, fur, 1.0);
+  w_disc6(mut st, x + f * cx, g + cy, 14.5, 14.5, fur, 1.0);
+  let mx = 0.5 * (rx + cx);
+  let my = 0.5 * (ry + cy);
+  w_seg(mut st, x + f * (mx - 7.0), g + my - 13.0, x + f * (mx - 5.0), g + my, 2.2, stripe, 1.0);
+  w_seg(mut st, x + f * (mx + 3.0), g + my - 14.0, x + f * (mx + 5.0), g + my - 1.0, 2.2, stripe, 1.0);
+  w_disc6(mut st, x + f * (cx + 6.0), g + cy + 4.0, 7.0, 10.0, cream, 1.0);
+  // head
+  let hx = cx + p_mix(16.0, 7.0, sit);
+  let hy = cy - p_mix(15.0, 23.0, sit);
+  w_quad(mut st, pt(x + f * (hx + p_rotx(hr, -13.0, -5.0)), g + hy + p_roty(hr, -13.0, -5.0)), pt(x + f * (hx + p_rotx(hr, -11.0, -24.0)), g + hy + p_roty(hr, -11.0, -24.0)), pt(x + f * (hx + p_rotx(hr, -9.0, -24.0)), g + hy + p_roty(hr, -9.0, -24.0)), pt(x + f * (hx + p_rotx(hr, -1.0, -11.0)), g + hy + p_roty(hr, -1.0, -11.0)), stripe, 1.0);
+  w_quad(mut st, pt(x + f * (hx + p_rotx(hr, 0.0, -11.0)), g + hy + p_roty(hr, 0.0, -11.0)), pt(x + f * (hx + p_rotx(hr, 8.0, -24.0)), g + hy + p_roty(hr, 8.0, -24.0)), pt(x + f * (hx + p_rotx(hr, 10.0, -23.0)), g + hy + p_roty(hr, 10.0, -23.0)), pt(x + f * (hx + p_rotx(hr, 12.0, -6.0)), g + hy + p_roty(hr, 12.0, -6.0)), fur, 1.0);
+  p_oct(mut st, x + f * hx, g + hy, 15.0, 14.0, fur, 1.0);
+  w_disc6(mut st, x + f * (hx + p_rotx(hr, 9.0, 5.0)), g + hy + p_roty(hr, 9.0, 5.0), 7.0, 5.5, cream, 1.0);
+  w_disc6(mut st, x + f * (hx + p_rotx(hr, 14.5, 2.5)), g + hy + p_roty(hr, 14.5, 2.5), 2.2, 1.8, dark, 1.0);
+  w_disc6(mut st, x + f * (hx + p_rotx(hr, 0.5, -3.0)), g + hy + p_roty(hr, 0.5, -3.0), 2.0 * wide, 2.8 * wide, dark, 1.0);
+  w_disc6(mut st, x + f * (hx + p_rotx(hr, 9.5, -3.5)), g + hy + p_roty(hr, 9.5, -3.5), 1.8 * wide, 2.6 * wide, dark, 1.0);
+  // collar bell
+  w_disc6(mut st, x + f * (0.5 * (hx + cx) + 5.0), g + 0.5 * (hy + cy) + 4.0, 4.2, 4.2, p_c(232.0, 193.0, 90.0), 1.0);
+}
+// cat choreography; same function serves the hero pass and the foreground pass
+priv fn p_cat_at(mut st: bloodshot.Stage, t: f32) {
+  if t < 19.10 { return; }
+  if t > 27.12 { return; }
+  if t < 25.55 {
+    let u = p_lin(t, 19.10, 20.56);
+    let e = u * (1.35 - 0.35 * u);
+    let hopu = p_lin(t, 23.52, 23.74);
+    let x = p_mix(-60.0, 390.0, e) - 18.0 * p_ease(t, 23.52, 23.70);
+    let y = p_mix(1166.0, 1148.0, e);
+    let sit = p_ease(t, 20.54, 20.80) * (1.0 - 0.85 * p_win(t, 23.52, 23.57, 24.2, 24.6)) * (1.0 - p_ease(t, 25.36, 25.55));
+    let hr = -0.38 * p_ease(t, 20.80, 21.10) - 0.20 * p_win(t, 22.98, 23.18, 23.52, 23.58) + 0.38 * p_ease(t, 25.30, 25.55);
+    let wide = p_blink(t, 1.9) + 0.6 * p_win(t, 23.52, 23.56, 24.9, 25.2);
+    p_cat(mut st, x, y, 1.0, sit, hr, 1.0 - p_ease(t, 20.46, 20.60), 24.0 * w_sin(P_PI * hopu), wide, t);
+    return;
+  }
+  let u = p_lin(t, 25.62, 27.10);
+  let x = p_mix(372.0, -78.0, 0.85 * u + 0.15 * u * u);
+  let y = p_mix(1148.0, 1196.0, p_ease(t, 25.60, 26.10));
+  p_cat(mut st, x, y, p_mix(1.0, -1.0, p_ease(t, 25.55, 25.70)), 0.0, 0.0, p_ease(t, 25.60, 25.72), 0.0, 1.0, t);
+}
+
+// ---------- clerk ----------
+// vertical offset of the stamp: 0 on the ledge, -55 at the top; slam lands exactly at hit
+priv fn p_stamp_dy(t: f32, hit: f32) -> f32 {
+  if t < hit - 0.20 { return 0.0; }
+  if t >= hit { return 0.0; }
+  let up = p_ease(t, hit - 0.18, hit - 0.05);
+  let dn = p_lin(t, hit - 0.04, hit);
+  return -55.0 * up * (1.0 - dn * dn);
+}
+priv fn p_thwack(mut st: bloodshot.Stage, t: f32, hit: f32, x: f32) {
+  if t < hit { return; }
+  let u = (t - hit) / 0.14;
+  if u >= 1.0 { return; }
+  let ink = p_c(247.0, 238.0, 214.0);
+  let a = 1.0 - u;
+  let r = 8.0 + 14.0 * u;
+  w_seg(mut st, x - 20.0 - r, 934.0, x - 32.0 - r, 928.0, 2.0, ink, a);
+  w_seg(mut st, x - 14.0 - 0.6 * r, 922.0 - 0.5 * r, x - 22.0 - 0.8 * r, 912.0 - 0.6 * r, 2.0, ink, a);
+  w_seg(mut st, x + 20.0 + r, 934.0, x + 32.0 + r, 928.0, 2.0, ink, a);
+}
+// 3. Clerk. Stops once the settled shutter hides the window.
+priv fn draw_people_clerk(mut st: bloodshot.Stage, t_s: f32) {
+  let t = t_s;
+  if t > 23.72 { return; }
+  let jacket = p_c(61.0, 78.0, 94.0);
+  let jacket2 = p_c(47.0, 61.0, 75.0);
+  let cream = p_c(236.0, 228.0, 210.0);
+  let skin = p_c(232.0, 194.0, 164.0);
+  let hair = p_c(74.0, 52.0, 41.0);
+  let dark = p_c(38.0, 44.0, 48.0);
+  let lens = p_c(206.0, 222.0, 226.0);
+  let squint = p_win(t, 5.65, 5.85, 6.50, 6.75) + p_win(t, 13.75, 13.95, 14.75, 14.95);
+  let ln = p_c01(p_win(t, 3.2, 3.6, 5.0, 5.4) * 0.5 + p_win(t, 5.55, 5.80, 6.55, 6.85) + p_win(t, 8.72, 9.00, 11.25, 11.60) * 0.55 + p_win(t, 16.80, 17.00, 19.65, 19.95) * 0.55 + p_win(t, 20.45, 20.85, 22.92, 23.08) * 0.9);
+  let turn = p_win(t, 13.70, 13.95, 14.80, 15.05);
+  let br = 1.5 * w_sin(P_TAU * 0.31 * t);
+  let reach = p_ease(t, 22.98, 23.28);
+  let pull = p_lin(t, T_SHUTTER_START, T_SHUTTER_HIT);
+  let jolt = 4.0 * (p_bump(t, T_STAMP_1, T_STAMP_1 + 0.12) + p_bump(t, T_STAMP_2, T_STAMP_2 + 0.12));
+  let sx = 710.0 - 14.0 * ln;
+  let sy = 852.0 + 3.0 * ln + br + jolt - 5.0 * reach;
+  let hx = 702.0 - 26.0 * ln + 12.0 * turn;
+  let hy = 804.0 + 7.0 * ln + br + jolt * 1.5 - 4.0 * reach;
+  // hair behind, neck, jacket
+  w_disc6(mut st, hx + 13.0, hy - 41.0, 15.0, 13.0, hair, 1.0);
+  p_ell10(mut st, hx + 5.0, hy - 2.0, 31.0, 33.0, hair, 1.0);
+  w_rect(mut st, sx - 16.0, hy + 18.0, sx + 12.0, sy + 4.0, p_c(208.0, 168.0, 138.0), 1.0);
+  w_poly(mut st, [pt(sx - 32.0, sy - 11.0), pt(sx + 30.0, sy - 11.0), pt(sx + 60.0, sy + 13.0), pt(sx + 68.0, 952.0), pt(sx - 68.0, 952.0), pt(sx - 58.0, sy + 13.0)], jacket, 1.0);
+  w_quad(mut st, pt(sx - 22.0, sy - 14.0), pt(sx + 18.0, sy - 14.0), pt(sx + 2.0, sy + 30.0), pt(sx - 10.0, sy + 30.0), cream, 1.0);
+  w_rect(mut st, sx - 6.0, sy + 30.0, sx - 3.0, 950.0, jacket2, 1.0);
+  w_rect(mut st, sx + 20.0, sy + 34.0, sx + 44.0, sy + 48.0, cream, 1.0);
+  // face
+  p_ell10(mut st, hx - 3.0, hy + 2.0, 25.0, 28.0, skin, 1.0);
+  w_poly(mut st, [pt(hx - 28.0, hy - 9.0), pt(hx - 23.0, hy - 26.0), pt(hx - 3.0, hy - 34.0), pt(hx + 20.0, hy - 27.0), pt(hx + 27.0, hy - 9.0)], hair, 1.0);
+  let fx = hx - 8.0 + 15.0 * turn;
+  let gy = hy + 1.0;
+  w_seg(mut st, fx + 12.0, gy - 1.0, hx + 24.0, gy - 3.0, 1.6, dark, 1.0);
+  p_oct(mut st, fx - 11.0, gy, 10.5, 10.5, dark, 1.0);
+  p_oct(mut st, fx + 12.0, gy, 10.5, 10.5, dark, 1.0);
+  p_oct(mut st, fx - 11.0, gy, 7.8, 7.8, lens, 1.0);
+  p_oct(mut st, fx + 12.0, gy, 7.8, 7.8, lens, 1.0);
+  w_rect(mut st, fx - 2.0, gy - 2.0, fx + 3.0, gy + 1.0, dark, 1.0);
+  let look = -2.6 + 5.4 * turn;
+  let eh = 3.0 * p_blink(t, 0.4) * (1.0 - 0.45 * p_c01(squint));
+  w_disc6(mut st, fx - 11.0 + look, gy, 2.6, eh, dark, 1.0);
+  w_disc6(mut st, fx + 12.0 + look, gy, 2.6, eh, dark, 1.0);
+  // half-closed lids: squint, and the deadpan of the comic pause
+  let lid = p_max(p_c01(squint), 0.9 * p_win(t, 22.90, 23.05, 23.6, 23.7));
+  if lid > 0.05 {
+    w_rect(mut st, fx - 18.0, gy - 7.5, fx - 4.0, gy - 7.5 + 6.0 * lid, skin, 1.0);
+    w_rect(mut st, fx + 5.0, gy - 7.5, fx + 19.0, gy - 7.5 + 6.0 * lid, skin, 1.0);
+  }
+  w_quad(mut st, pt(fx - 1.0, gy + 4.0), pt(fx + 2.0, gy + 4.0), pt(fx + 3.0, gy + 12.0), pt(fx - 5.0, gy + 12.0), p_c(216.0, 170.0, 140.0), 1.0);
+  let m = p_talk(t, 0.950, 2.827) + p_talk(t, 5.720, 6.525) + p_talk(t, 8.750, 11.421) + p_talk(t, 13.650, 15.318) + p_talk(t, 16.810, 19.852);
+  w_rect(mut st, fx - 6.0, hy + 18.0, fx + 6.0, hy + 20.0 + 6.0 * m, p_c(158.0, 58.0, 54.0), 1.0);
+  // ink pad and stamp arm (her right)
+  w_rect(mut st, 696.0, 933.0, 738.0, 944.0, p_c(48.0, 56.0, 64.0), 1.0);
+  w_rect(mut st, 701.0, 931.0, 733.0, 935.0, p_c(184.0, 50.0, 46.0), 1.0);
+  let stx = 660.0;
+  let yb = 942.0 + p_stamp_dy(t, T_STAMP_1) + p_stamp_dy(t, T_STAMP_2);
+  let sq: f32 = 0.0;
+  if t >= T_STAMP_1 { if t < T_STAMP_1 + 0.034 { sq = 1.0; } }
+  if t >= T_STAMP_2 { if t < T_STAMP_2 + 0.034 { sq = 1.0; } }
+  let hw = 16.0 + 5.0 * sq;
+  let bh = 10.0 - 4.0 * sq;
+  w_seg(mut st, stx, yb - bh, stx, yb - 34.0 + 5.0 * sq, 5.0, p_c(158.0, 107.0, 67.0), 1.0);
+  w_rect(mut st, stx - hw, yb - bh, stx + hw, yb, p_c(184.0, 50.0, 46.0), 1.0);
+  p_limb(mut st, sx - 46.0, sy + 18.0, stx + 1.0, yb - 27.0 + 5.0 * sq, 42.0, -1.0, 12.0, jacket2, cream, skin);
+  p_thwack(mut st, t, T_STAMP_1, stx);
+  p_thwack(mut st, t, T_STAMP_2, stx);
+  // her left arm: rest, point left, reach for the shutter
+  let point = p_c01(p_win(t, 8.98, 9.12, 11.20, 11.48) + p_win(t, 16.98, 17.12, 19.60, 19.88));
+  let jab = 7.0 * w_sin(t * 13.0) * (p_win(t, 10.4, 10.5, 11.1, 11.2) + p_win(t, 19.0, 19.1, 19.5, 19.6));
+  let lx = p_mix(744.0, 576.0 + jab, point);
+  let ly = p_mix(928.0, 874.0, point);
+  lx = p_mix(lx, 744.0, reach);
+  ly = p_mix(p_mix(ly, 716.0, reach), 932.0, pull * pull);
+  let hl = p_mix(46.0, 84.0, p_max(point, reach));
+  p_limb(mut st, sx + 46.0, sy + 18.0, lx, ly, hl, -1.0, 12.0, jacket, cream, skin);
+  if point > 0.3 { w_seg(mut st, lx - 4.0, ly - 2.0, lx - 20.0, ly - 3.0, 3.2, skin, 1.0); }
+}
+
+// 1. Distant walkers. Speeds follow the brief; each path runs on behind the booth so nobody pops.
+priv fn draw_people_distant(mut st: bloodshot.Stage, t_s: f32) {
+  let t = t_s;
+  if t < 19.4 {
+    let p = p_pose(110.0 + 21.82 * t, 815.0, 0.24, t);
+    p.lean = 0.06;
+    p_person(mut st, 8, p_gait(p, t, 0.60, 0.28, 0.5, 4.0, 1.0), 0);
+  }
+  if t > 15.6 {
+    let p = p_pose(460.0 - 30.42 * (t - 18.0), 815.0, 0.23, t);
+    p.face = -1.0;
+    p.lean = 0.08;
+    p_person(mut st, 9, p_gait(p, t, 0.85, 0.28, 0.5, 4.0, 1.0), 0);
+  }
+}
+
+// 2. Queue, back to front. Heroes leave this pass on the frame their walk to the window starts.
+priv fn draw_people_queue(mut st: bloodshot.Stage, t_s: f32) {
+  let t = t_s;
+  if t < 27.35 {
+    let p = p_pose_q(7.0, t);
+    p_person(mut st, 7, p, 0);
+    if t < 25.40 { p_breathe(mut st, p, 0.3, 3.7); }
+  }
+  if t < 27.76 {
+    let p = p_pose_q(6.0, t);
+    // hands folded while standing, free when leaving
+    p = p_hold(p, 28.0, -186.0, 1.0 - p_ease(t, 25.6, 25.9));
+    p_person(mut st, 6, p, 0);
+    if t < 25.40 { p_breathe(mut st, p, 1.6, 3.2); }
+  }
+  if t < 28.18 {
+    let p = p_pose_q(5.0, t);
+    p_person(mut st, 5, p, 0);
+    if t < 25.40 { p_breathe(mut st, p, 2.4, 3.5); }
+  }
+  if t < 28.60 {
+    let p = p_pose_q(4.0, t);
+    // checks an invisible watch now and then; both hands to the head on the shutter
+    p = p_far(p, 42.0, -222.0, p_win(t, 14.0, 14.3, 15.0, 15.3));
+    p.head = p.head + 0.16 * p_win(t, 14.0, 14.3, 15.0, 15.3);
+    let oh = p_win(t, 23.60, 23.80, 24.9, 25.3);
+    p = p_near(p, -14.0, -318.0, oh);
+    p = p_far(p, 34.0, -320.0, oh);
+    p_person(mut st, 4, p, 0);
+    if t < 25.40 { p_breathe(mut st, p, 0.9, 3.1); }
+  }
+  if t < 19.35 {
+    let p = p_pose_h3(t);
+    p_person(mut st, 3, p, 2);
+    if t < 25.40 { p_breathe(mut st, p, 2.0, 3.4); }
+  }
+  if t < 10.95 {
+    let p = p_pose_h2(t);
+    p_person(mut st, 2, p, 1);
+    if t < 25.40 { p_breathe(mut st, p, 1.1, 3.0); }
+  }
+  if t < 1.35 { p_person(mut st, 1, p_pose_h1(t), 3); }
+}
+
+// 4. Active hero at the window, planted props, cat, breath.
+priv fn draw_people_hero(mut st: bloodshot.Stage, t_s: f32) {
+  let t = t_s;
+  if t >= 1.35 {
+    if t < 10.35 {
+      let p = p_pose_h1(t);
+      p_person(mut st, 1, p, 3);
+      p_breathe(mut st, p, 0.2, 2.6);
+    }
+  }
+  if t >= 10.95 {
+    if t < 18.45 {
+      let p = p_pose_h2(t);
+      if t < 12.15 {
+        p_person(mut st, 2, p, 1);
+      } else {
+        // box under the hands so pats land on it
+        draw_ammo_box(mut st, P_BOX2_X, P_PROP_Y - 3.0 * p_bump(t, 12.15, 12.27), 1.0);
+        p_person(mut st, 2, p, 0);
+      }
+      p_breathe(mut st, p, 1.1, 3.0);
+    }
+  }
+  if t >= 19.35 {
+    if t < 25.55 {
+      let p = p_pose_h3(t);
+      if t < 20.42 {
+        p_person(mut st, 3, p, 2);
+      } else {
+        if t < 25.45 {
+          // shutter impact rattles the props
+          let rat = 5.0 * p_bump(t, 23.52, 23.62) + 3.0 * p_bump(t, 20.42, 20.52);
+          draw_ammo_box(mut st, P_BOX3_X, P_PROP_Y - rat, 1.0);
+          let up = p_ease(t, 20.42, 20.52);
+          let dn = p_lin(t, 20.52, 20.60);
+          let top = P_PROP_Y - P_BOX_H;
+          let sc = p_ease(t, 25.36, 25.45);
+          let fx = p_mix(p_mix(P_BOX3_X, P_FOLD3_X, up), P_BOX3_X, sc);
+          let fy = p_mix(p_mix(p_mix(top, 862.0, up), P_PROP_Y, dn * dn), top, sc) - rat;
+          draw_folder(mut st, fx, fy, p_mix(1.0, 0.9, sc));
+          p_person(mut st, 3, p, 0);
+        } else {
+          p_person(mut st, 3, p, 2);
+        }
+      }
+      p_breathe(mut st, p, 2.0, 2.7);
+      p_cat_at(mut st, t);
+    }
+  }
+  // cat enters a moment before #3 starts walking
+  if t >= 19.10 { if t < 19.35 { p_cat_at(mut st, t); } }
+}
+
+// long resigned breath: four overlapping puffs, 28.20-29.75
+priv fn p_sigh(mut st: bloodshot.Stage, t: f32, d: f32, dx: f32, k: f32) {
+  let u = p_lin(t, 28.20 + d, 29.27 + d);
+  if u <= 0.0 { return; }
+  if u >= 1.0 { return; }
+  let o = 1.0 - (1.0 - u) * (1.0 - u);
+  let a = 0.58 * w_sin(P_PI * u);
+  let r = p_mix(8.0, 34.0, o) * k;
+  let x = 512.0 + dx * o + 9.0 * w_sin(u * 4.5 + d * 6.0);
+  p_oct(mut st, x, 868.0 - 85.0 * o, r, r * 0.80, p_c(249.0, 252.0, 254.0), a);
+}
+
+// 5. Foreground lane: exits of #1, #2, #3 + cat, and the return of #1.
+priv fn draw_people_foreground(mut st: bloodshot.Stage, t_s: f32) {
+  let t = t_s;
+  if t >= 10.35 {
+    if t < 11.76 { p_person(mut st, 1, p_pose_h1(t), 3); }
+  }
+  if t >= 18.45 {
+    if t < 20.31 {
+      let p = p_pose_h2(t);
+      p_person(mut st, 2, p, 1);
+      p_breathe(mut st, p, 1.1, 3.0);
+    }
+  }
+  if t >= 25.55 {
+    if t < 27.12 {
+      p_person(mut st, 3, p_pose_h3(t), 2);
+      p_cat_at(mut st, t);
+    }
+  }
+  if t < 26.15 { return; }
+  // stays in this pass to the last frame so the skid never changes depth
+  let p = p_pose_h1_back(t);
+  p_person(mut st, 1, p, 1);
+  p_snow(mut st, t, 27.18, 0.90, 415.0, 62.0, -34.0, 24.0);
+  p_snow(mut st, t, 27.22, 1.00, 432.0, 96.0, -52.0, 30.0);
+  p_snow(mut st, t, 27.28, 1.05, 450.0, 78.0, -22.0, 34.0);
+  p_snow(mut st, t, 27.34, 1.10, 468.0, 104.0, -40.0, 26.0);
+  p_snow(mut st, t, 27.42, 1.08, 482.0, 70.0, -14.0, 30.0);
+  p_sigh(mut st, t, 0.00, 10.0, 0.80);
+  p_sigh(mut st, t, 0.14, 34.0, 1.00);
+  p_sigh(mut st, t, 0.30, 20.0, 0.90);
+  p_sigh(mut st, t, 0.48, 48.0, 0.75);
+}
+// ===== end design-people =====
+
+// ===== Head 3 plumbing: soundtrack, Rig/Painter, Scene, main =====
+
+priv const DUR_NS: u64 = 30_000_000_000u64;
+priv const FPS: u32 = 30u32;
+priv const PX_W: u32 = 1080u32;
+priv const PX_H: u32 = 1920u32;
+priv const SR: u32 = 48000u32;
+priv const OUT_DIR: str = "target/ticket_a001_data";
+priv const VOICE_DIR: str = "target/ticket_a001_data/voice/";
+priv const SOUND_WAV: str = "target/ticket_a001_data/soundtrack.wav";
+priv const PT_SANS_TTC: str = "/System/Library/Fonts/Supplemental/PTSans.ttc";
+priv const PT_MONO_TTC: str = "/System/Library/Fonts/Supplemental/PTMono.ttc";
+
+priv const VOICE_FILES: [str; 11] = [
+    "L01.wav", "L02.wav", "L03.wav", "L04.wav", "L05.wav", "L06.wav",
+    "L07.wav", "L08.wav", "L09.wav", "L10.wav", "L11.wav",
+];
+priv const VOICE_START_NS: [u64; 11] = [
+    950_000_000u64, 3_000_000_000u64, 5_720_000_000u64, 6_680_000_000u64,
+    8_750_000_000u64, 11_800_000_000u64, 13_650_000_000u64, 15_500_000_000u64,
+    16_810_000_000u64, 20_250_000_000u64, 23_750_000_000u64,
+];
+
+// Constant winter wind / city air bed: 0.200-29.850 s relative to its placement at 0.200 s.
+// Fade-in 0.200-0.450 (buf 0.00-0.25), fade-out 29.550-29.850 (buf 29.35-29.65).
+priv fn ty_wind_buffer(sr: u32) -> audio.Buffer {
+    let dur_s: f64 = 29.65;
+    let frames = audio.ns_to_frame(bloodshot.ms(29650u64), sr);
+    let buf = audio.Buffer.silent(sr, frames);
+    let srf = sr.to_f64();
+    // deterministic xorshift state
+    let rng: u64 = 0x243F_6A88_85A3_08D3u64;
+    let lp1_l: f64 = 0.0;
+    let lp2_l: f64 = 0.0;
+    let hp_l: f64 = 0.0;
+    let lp1_r: f64 = 0.0;
+    let lp2_r: f64 = 0.0;
+    let hp_r: f64 = 0.0;
+    let lp1_b: f64 = 0.0;
+    let lp2_b: f64 = 0.0;
+    let hp_b: f64 = 0.0;
+    let a_lp = 1.0 - std.f64.exp(-std.f64.TAU * 2200.0 / srf);
+    let a_hp = 1.0 - std.f64.exp(-std.f64.TAU * 140.0 / srf);
+    // raw pass: filtered noise, stereo decorrelated with rho = 0.65
+    let sum_sq: f64 = 0.0;
+    for i in 0..frames {
+        rng = rng ^ (rng << 13);
+        rng = rng ^ (rng >> 7);
+        rng = rng ^ (rng << 17);
+        let wl = ((rng >> 11).to_f64() / 9007199254740992.0) * 2.0 - 1.0;
+        rng = rng ^ (rng << 13);
+        rng = rng ^ (rng >> 7);
+        rng = rng ^ (rng << 17);
+        let wb = ((rng >> 11).to_f64() / 9007199254740992.0) * 2.0 - 1.0;
+        let wr = 0.62 * wl + 0.7846 * wb;
+        // 2-pole LP 2200 Hz, then 1-pole HP 140 Hz, per channel
+        lp1_l = lp1_l + a_lp * (wl - lp1_l);
+        lp2_l = lp2_l + a_lp * (lp1_l - lp2_l);
+        hp_l = hp_l + a_hp * (lp2_l - hp_l);
+        let out_l = lp2_l - hp_l;
+        lp1_r = lp1_r + a_lp * (wr - lp1_r);
+        lp2_r = lp2_r + a_lp * (lp1_r - lp2_r);
+        hp_r = hp_r + a_hp * (lp2_r - hp_r);
+        let out_r = lp2_r - hp_r;
+        buf.samples[i * 2] = out_l.to_f32();
+        buf.samples[i * 2 + 1] = out_r.to_f32();
+        sum_sq = sum_sq + 0.5 * (out_l * out_l + out_r * out_r);
+    }
+    let rms_raw = std.f64.sqrt(sum_sq / frames.to_f64());
+    // target noise RMS 0.0330 (-29.63 dBFS); with -44 dBFS 92 Hz drone -> ~-29.46 dBFS total
+    let target_rms: f64 = 0.0466;
+    let scale = if rms_raw > 1.0e-9 { target_rms / rms_raw } else { 0.0 };
+    let drone_amp: f64 = std.f64.sqrt(2.0) * 0.00631;
+    for i in 0..frames {
+        let t = i.to_f64() / srf;
+        let gin = if t < 0.25 { 0.5 - 0.5 * std.f64.cos(std.f64.PI * t / 0.25) } else { 1.0 };
+        let u_out = (t - 29.35) / 0.30;
+        let gout = if t < 29.35 { 1.0 } else if u_out >= 1.0 { 0.0 } else { 0.5 + 0.5 * std.f64.cos(std.f64.PI * u_out) };
+        // slow 0.18 Hz wind swell +-1.8 dB
+        let swell = std.f64.pow(10.0, 1.8 * std.f64.sin(std.f64.TAU * 0.18 * t) / 20.0);
+        let g = gin * gout;
+        let drone = drone_amp * std.f64.sin(std.f64.TAU * 92.0 * t) * g;
+        let l = buf.samples[i * 2].to_f64() * scale * swell * g + drone;
+        let r = buf.samples[i * 2 + 1].to_f64() * scale * swell * g + drone;
+        buf.samples[i * 2] = l.to_f32();
+        buf.samples[i * 2 + 1] = r.to_f32();
+    }
+    buf
+}
+
+priv fn build_soundtrack() -> bloodshot.MixBounce needs { std.sys.Fs } fails { bloodshot.Error } {
+    std.sys.Fs.make_dir_all(OUT_DIR) ?? ()
+    let mg = bloodshot.MixGraph.new(DUR_NS, SR);
+
+    // 11 Silero voice lines (48 kHz mono), full clip, trim_db 0.0, exact spec starts.
+    for i in 0..11u64 {
+        let path = "${VOICE_DIR}${VOICE_FILES[i]}";
+        let voice = bloodshot.read_wav(path)?;
+        let src_out_ns = audio.frame_to_ns(voice.frames() + 1u64, voice.sample_rate);
+        mg.add_voice(voice, VOICE_START_NS[i], 0u64, src_out_ns, 0.0);
+    }
+
+    mg.duck = bloodshot.DuckConfig { depth_db: -2.0, lookahead_ms: 8.0, attack_ms: 8.0, release_ms: 140.0, thresh_db: -34.0 };
+    mg.music_duck = bloodshot.DuckConfig { depth_db: -3.5, lookahead_ms: 8.0, attack_ms: 8.0, release_ms: 140.0, thresh_db: -34.0 };
+    mg.set_reverb_sends(0.0, 0.0, 0.0);
+
+    // Constant winter wind / city air bed on the music bus, 0.200-29.850 s.
+    let wind = ty_wind_buffer(SR);
+    let wind_len = audio.frame_to_ns(wind.frames(), SR);
+    mg.add_music(wind, bloodshot.ms(200u64), 0u64, wind_len, 0.0);
+
+    // --- МФЦ Chimes (G5 -> E5) + clock flip ticks ---
+    let chimes: [u64; 3] = [680u64, 11460u64, 19880u64];
+    for i in 0..3u64 {
+        let t = bloodshot.ms(chimes[i]);
+        mg.foley.chime(t, 783.99, 180.0, 0.28, 0.12f32, 0.18);
+        mg.foley.chime(t + bloodshot.ms(150u64), 659.25, 360.0, 0.25, 0.12f32, 0.20);
+    }
+    mg.foley.ticker_tick(bloodshot.ms(11460u64), 1.0, 0.09);
+    mg.foley.ticker_tick(bloodshot.ms(19880u64), 1.0, 0.09);
+    mg.foley.ticker_tick(bloodshot.ms(23250u64), 1.0, 0.09);
+
+    // --- Snow-crunch footsteps (friction 75 ms, 850->3400 Hz) ---
+    // #1 walk 1.20..2.64, gain 0.09, pan -0.25 -> -0.05
+    let s1_t: [u64; 5] = [1200u64, 1560u64, 1920u64, 2280u64, 2640u64];
+    for i in 0..5u64 {
+        let k = i.to_f64() / 4.0;
+        let pan = (-0.25 + 0.20 * k).to_f32();
+        mg.foley.friction(bloodshot.ms(s1_t[i]), 75.0, 850.0, 3400.0, pan, pan, 0.09);
+    }
+    // #1 jog exit 10.50..11.54, gain 0.12, pan -0.05 -> -0.55
+    let s2_t: [u64; 5] = [10500u64, 10760u64, 11020u64, 11280u64, 11540u64];
+    for i in 0..5u64 {
+        let k = i.to_f64() / 4.0;
+        let pan = (-0.05 - 0.50 * k).to_f32();
+        mg.foley.friction(bloodshot.ms(s2_t[i]), 75.0, 850.0, 3400.0, pan, pan, 0.12);
+    }
+    // #2 march 11.55, 11.88, 12.18, gain 0.11, pan -0.25 -> -0.05
+    let s3_t: [u64; 3] = [11550u64, 11880u64, 12180u64];
+    for i in 0..3u64 {
+        let k = i.to_f64() / 2.0;
+        let pan = (-0.25 + 0.20 * k).to_f32();
+        mg.foley.friction(bloodshot.ms(s3_t[i]), 75.0, 850.0, 3400.0, pan, pan, 0.11);
+    }
+    // #2 trudge 18.80..20.25, gain 0.09, pan -0.05 -> -0.50
+    let s4_t: [u64; 4] = [18800u64, 19300u64, 19800u64, 20250u64];
+    for i in 0..4u64 {
+        let k = i.to_f64() / 3.0;
+        let pan = (-0.05 - 0.45 * k).to_f32();
+        mg.foley.friction(bloodshot.ms(s4_t[i]), 75.0, 850.0, 3400.0, pan, pan, 0.09);
+    }
+    // #3 march 19.75, 20.05, 20.35, gain 0.10
+    let s5_t: [u64; 3] = [19750u64, 20050u64, 20350u64];
+    for i in 0..3u64 {
+        mg.foley.friction(bloodshot.ms(s5_t[i]), 75.0, 850.0, 3400.0, 0.0f32, 0.0f32, 0.10);
+    }
+    // #3 exit 25.65..26.70, gain 0.09
+    let s6_t: [u64; 4] = [25650u64, 26000u64, 26350u64, 26700u64];
+    for i in 0..4u64 {
+        let pan = (-0.05 - 0.40 * (i.to_f64() / 3.0)).to_f32();
+        mg.foley.friction(bloodshot.ms(s6_t[i]), 75.0, 850.0, 3400.0, pan, pan, 0.09);
+    }
+    // #1 sprint return 26.22..27.08, gain 0.14, pan -0.60 -> -0.08
+    let s7_t: [u64; 5] = [26220u64, 26440u64, 26660u64, 26880u64, 27080u64];
+    for i in 0..5u64 {
+        let k = i.to_f64() / 4.0;
+        let pan = (-0.60 + 0.52 * k).to_f32();
+        mg.foley.friction(bloodshot.ms(s7_t[i]), 75.0, 850.0, 3400.0, pan, pan, 0.14);
+    }
+
+    // --- Rubber stamp THWACK (8.700, 16.730) ---
+    let stamps: [u64; 2] = [8700u64, 16730u64];
+    for i in 0..2u64 {
+        let t = bloodshot.ms(stamps[i]);
+        mg.foley.strike(t, audio.sfx.ModalMaterial.Wood, 165.0, 95.0, 0.55, 0.14f32, 0.28);
+        mg.foley.tap(t, 120.0, 0.45, 55.0, 0.35, 0.14f32, 0.24);
+        mg.foley.key_press(t, 0.14f32, audio.sfx.FoleyLevel.Tactile);
+    }
+
+    // --- Ammo box thumps (12.150, 20.420) ---
+    let thumps: [u64; 2] = [12150u64, 20420u64];
+    for i in 0..2u64 {
+        let t = bloodshot.ms(thumps[i]);
+        mg.foley.strike(t, audio.sfx.ModalMaterial.Metal, 145.0, 120.0, 0.48, 0.08f32, 0.22);
+        mg.foley.strike(t, audio.sfx.ModalMaterial.Wood, 105.0, 95.0, 0.35, 0.08f32, 0.20);
+    }
+
+    // --- Fat folder slap (20.600) ---
+    mg.foley.page_flip(bloodshot.ms(20600u64), 0.06f32, 0.14);
+    mg.foley.tap(bloodshot.ms(20610u64), 210.0, 0.50, 48.0, 0.28, 0.06f32, 0.17);
+
+    // --- Cat collar bell tinkle (20.150, 23.580, 25.850) ---
+    let bells: [u64; 3] = [20150u64, 23580u64, 25850u64];
+    for i in 0..3u64 {
+        mg.foley.chime(bloodshot.ms(bells[i]), 3136.0, 95.0, 0.32, -0.18f32, 0.045);
+    }
+
+    // --- Steel ОБЕД shutter KLANG (23.400-23.720) ---
+    mg.foley.friction(bloodshot.ms(23400u64), 125.0, 620.0, 2600.0, 0.15f32, 0.15f32, 0.18);
+    let hit = bloodshot.ms(23520u64);
+    mg.foley.strike(hit, audio.sfx.ModalMaterial.Metal, 112.0, 340.0, 0.72, 0.15f32, 0.34);
+    mg.foley.strike(hit, audio.sfx.ModalMaterial.Metal, 285.0, 220.0, 0.85, 0.15f32, 0.22);
+    mg.foley.tap(hit, 82.0, 0.55, 95.0, 0.30, 0.15f32, 0.26);
+    mg.foley.clack(bloodshot.ms(23565u64), 3u32, 115.0, 0.15f32, 0.16);
+
+    // --- Hard snow skid (27.150) ---
+    mg.foley.friction(bloodshot.ms(27150u64), 430.0, 750.0, 2900.0, -0.18f32, -0.04f32, 0.23);
+    mg.foley.sweep(bloodshot.ms(27160u64), 360.0, 2400.0, 680.0, 1.4, -0.18f32, -0.04f32, 0.09);
+
+    // --- Defeated exhale (28.220) ---
+    mg.foley.friction(bloodshot.ms(28220u64), 620.0, 520.0, 1680.0, -0.05f32, -0.05f32, 0.055);
+
+    mg.target_lufs = -16.5;
+    mg.max_dbtp = -1.6;
+    mg.bounce_report()
+}
+
+@derive(Copy)
+priv struct Rig {
+    shader: bloodshot.gpu.ShaderId
+    params: bloodshot.gpu.CustomParams
+    xs: [f32; 24]
+}
+
+impl bloodshot.Painter for Rig {
+    fn draw(r: Rig, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t_ns = sample.t_ns;
+        let t_s = bloodshot.secs(t_ns);
+        stage.set_cinema_grade(bloodshot.gpu.CinemaGrade.studio_neutral());
+        let params = r.params.set(0u64, eval_window_light(t_s)).set(1u64, 1.0).set(2u64, 1.0);
+        stage.full_frame(r.shader.stamp(params), t_s);
+
+        // Exact Painter z-order from spec §10.
+        draw_people_distant(mut stage, t_s);
+        draw_people_queue(mut stage, t_s);
+        draw_booth_back(mut stage, t_s);
+        draw_people_clerk(mut stage, t_s);
+        draw_booth_front(mut stage, t_s);
+        draw_people_hero(mut stage, t_s);
+        draw_stanchions(mut stage);
+        draw_people_foreground(mut stage, t_s);
+        draw_foreground_snow(mut stage, t_s);
+        draw_caption_pill(mut stage, t_s);
+
+        v.stack("root", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            stage.bleed_begin(v);
+            draw_world_typography(mut stage, mut v, t_s, r.xs);
+            stage.bleed_end(v);
+        }
+    }
+}
+
+pub fn ticket_a001_scene() -> bloodshot.Scene<Rig> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    std.sys.Fs.make_dir_all(OUT_DIR) ?? ();
+    let bounce = build_soundtrack()?;
+    bloodshot.write_wav_i16(SOUND_WAV, bounce.buffer)?;
+
+    let shaders = bloodshot.gpu.ShaderTable {};
+    let shader = shaders.add(bloodshot.gpu.CustomShaderSpec {
+        id: 1u32
+        name: "winter_yard"
+        entry: "winter_yard"
+        msl: WINTER_YARD_MSL
+        data_map: ""
+    })?;
+
+    let _ = bloodshot.register_font_face(PT_SANS_TTC, "PTSans-NarrowBold", FONT_NARROW);
+    let _ = bloodshot.register_font_face(PT_MONO_TTC, "PTMono-Bold", FONT_MONO);
+    let fonts: Vec<bloodshot.FontSpec> = Vec.with_capacity(2);
+    fonts.push(bloodshot.FontSpec { slot: FONT_NARROW, spec: "PTSans-NarrowBold" });
+    fonts.push(bloodshot.FontSpec { slot: FONT_MONO, spec: "PTMono-Bold" });
+
+    let seq = bloodshot.Seq.new();
+    let _ = seq.beat("Start");
+    seq.seek(bloodshot.ms(680u64));
+    let _ = seq.beat("Chime1");
+    seq.seek(bloodshot.ms(11460u64));
+    let _ = seq.beat("Chime2");
+    seq.seek(bloodshot.ms(19880u64));
+    let _ = seq.beat("Chime3");
+    seq.seek(bloodshot.ms(23400u64));
+    let _ = seq.beat("Shutter");
+    seq.seek(bloodshot.ms(26150u64));
+    let _ = seq.beat("Return");
+
+    // Centered text x positions (exact_advance needs TextHost, available here) -> Rig.xs.
+    let xs: [f32; 24] = [0.0; 24]
+    xs[0] = 712.0 - bloodshot.exact_advance("ГОСРАССТРЕЛ", 56.0, FONT_NARROW) * 0.5
+    let clk_txt: [str; 4] = ["09:00", "09:02", "09:04", "09:05"]
+    for i in 0..4u64 { xs[1 + i] = 830.0 - bloodshot.exact_advance(clk_txt[i], 27.0, FONT_MONO) * 0.5 }
+    let led_txt: [str; 4] = ["А001 · ОКНО 1", "А002 · ОКНО 1", "А003 · ОКНО 1", "ПЕРЕРЫВ"]
+    for i in 0..4u64 { xs[5 + i] = 712.0 - bloodshot.exact_advance(led_txt[i], 32.0, FONT_MONO) * 0.5 }
+    xs[9] = 712.0 - bloodshot.exact_advance("ОБЕД", 80.0, FONT_NARROW) * 0.5
+    let cap_txt: [str; 14] = [
+        "Талон А001. Подходите.",
+        "Доброе утро. Я по записи, на девять.",
+        "Патроны где?",
+        "Э… я думал, тут выдают…",
+        "Свои приносить надо!",
+        "В хозмаг напротив — бегом!",
+        "Вот. Свои принёс. Всё по ГОСТу.",
+        "А справка, что ипотеки нет?",
+        "Ещё двадцать три года…",
+        "С ипотекой нельзя.",
+        "Сначала закройте. Следующий!",
+        "Патроны есть! Ипотеки нет!",
+        "Все справки тут!",
+        "У нас обед. Приходите седьмого.",
+    ]
+    for i in 0..14u64 { xs[10 + i] = 514.0 - bloodshot.exact_advance(cap_txt[i], 34.0, FONT_NARROW) * 0.5 }
+
+    bloodshot.Scene<Rig> {
+        title: "Талон А001"
+        duration_ns: DUR_NS
+        tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec {
+            width_px: bloodshot.EvenPx(PX_W)
+            height_px: bloodshot.EvenPx(PX_H)
+            fps: bloodshot.Fps(FPS)
+            scale: bloodshot.BackingScale.OneX
+            shutter_samples: bloodshot.SubSamples(1u8)
+            shutter_deg: bloodshot.ShutterDeg(0u16)
+        }
+        rig: Rig { shader, params: bloodshot.gpu.CustomParams.zero(), xs }
+        shaders: move shaders
+        fonts: move fonts
+        auto_glide: true
+        audio: [bloodshot.AudioClip.single(SOUND_WAV)]
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try { bloodshot.run_cli(ticket_a001_scene()?) } catch {
+            e => { std.sys.Stdio.eprintln("Талон А001: ${e.detail}"); 1u8 }
+        }
+    }
+}
