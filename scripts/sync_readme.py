@@ -41,7 +41,7 @@ REQUIRED = [
 STATUSES = ["active", "archived"]
 
 TEMPLATE = """# small-videos
-Short vertical videos made in code and generated media; sources are in `videos/NNN-slug/`, rules and notes are in [NOTES.md](NOTES.md).
+Short vertical videos made in code and generated media; sources are in `videos/NNN-slug/`, rules and notes are in [NOTES.md](NOTES.md), feedback is in [feedback/](feedback/), agent rules are in [AGENTS.md](AGENTS.md).
 {start}
 {table}{end}
 1. **Add a video:** put the film source (`film.blood`, or `film.html` + its scripts), `thumb.jpg` (540×960 JPEG, ≤80 KB) and `voice.csv` in `videos/NNN-slug/`; create GitHub release `vNNN-slug` with `<slug>.mp4`, `<slug>-cover.png` and `<slug>-voice.tar.gz`.

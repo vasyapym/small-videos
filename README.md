@@ -1,5 +1,5 @@
 # small-videos
-Short vertical videos made in code and generated media; sources are in `videos/NNN-slug/`, rules and notes are in [NOTES.md](NOTES.md).
+Short vertical videos made in code and generated media; sources are in `videos/NNN-slug/`, rules and notes are in [NOTES.md](NOTES.md), feedback is in [feedback/](feedback/), agent rules are in [AGENTS.md](AGENTS.md).
 <!-- CATALOG:START -->
 | # | Title | Date | Dur | Watch | Source | Note |
 |---:|:---|:---:|---:|:---|:---|:---|

@@ -8,6 +8,7 @@
 - Docs minimal; repo scales to hundreds of videos: text, thumbs and `voice.csv` in git, MP4/cover/voice in Releases.
 - Creative model decides; two briefs per round — thinker, then design-only code designer.
 - Silero voice: personal, non-monetised, credited CC BY-NC-SA 4.0.
+- Before touching a video, read `AGENTS.md` and its `feedback/<id>-<slug>.md`.
 
 ## Log
 
