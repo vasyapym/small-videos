@@ -41,10 +41,10 @@ REQUIRED = [
 STATUSES = ["active", "archived"]
 
 TEMPLATE = """# small-videos
-Short vertical videos made in code and generated media; tools per film are in [catalog.json](catalog.json); rules and notes are in [NOTES.md](NOTES.md).
+Short vertical videos made in code and generated media; sources are in `videos/NNN-slug/`, rules and notes are in [NOTES.md](NOTES.md).
 {start}
 {table}{end}
-1. **Add a video:** put `film.blood`, `thumb.jpg` (540×960 JPEG, ≤80 KB) and `voice.csv` in `videos/NNN-slug/`; create GitHub release `vNNN-slug` with `<slug>.mp4`, `<slug>-cover.png` and `<slug>-voice.tar.gz`.
+1. **Add a video:** put the film source (`film.blood`, or `film.html` + its scripts), `thumb.jpg` (540×960 JPEG, ≤80 KB) and `voice.csv` in `videos/NNN-slug/`; create GitHub release `vNNN-slug` with `<slug>.mp4`, `<slug>-cover.png` and `<slug>-voice.tar.gz`.
 2. Add one entry to `catalog.json`.
 3. Run `python3 scripts/sync_readme.py`, then commit and push.
 
@@ -115,7 +115,7 @@ def render_table(entries):
     for e in newest_first:
         url = f"{REPO}/releases/download/{e['release']}/{e['file']}"
         watch = f"[MP4]({url}) · [thumb]({e['thumb']})"
-        source = f"[film.blood]({e['source']})"
+        source = f"[{Path(e['source']).name}]({e['source']})"
         lines.append(
             f"| {e['id']} | {cell(e['title'])} | {e['date']} | {e['seconds']:g} s "
             f"| {watch} | {source} | {cell(e['note'])} |"

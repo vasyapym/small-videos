@@ -13,6 +13,11 @@
 
 Newest first; quotes are the owner verbatim.
 
+### 2026-12-29 — «Гадание на валенке»
+
+- «i want you to come up with a new video. new idea, etc.»
+- Film 003: 1 января, 10:00 — святочное гадание: валенок летит за ворота, «Ой!», возврат («Ваш?»), второй бросок — «Вы это нарочно?», «Суженый!», «Я?», «Я же говорила!». Холст + JS (`film.html`, `film.js`) и синтез звука на Python (`sound.py`), голос Silero v5_ru.
+
 ### 2026-12-28 — «Талон А001»
 
 - «second output is from smarter model. so let's do as it says»

@@ -1,0 +1,7 @@
+ID,speaker,processing,duration_ms,tts_text,caption,start_s,end_s
+L01,aidar,outdoor,379,Ой!,Ой!,5.150,5.529
+L02,aidar,outdoor,559,Ваш?,Ваш?,8.350,8.909
+L03,aidar,outdoor,1156,Вы это нарочно?,Вы это нарочно?,13.500,14.656
+L04,baya,outdoor,662,Суженый!,Суженый!,14.950,15.612
+L05,aidar,outdoor,464,Я?,Я?,16.050,16.514
+L06,kseniya,outdoor,1045,Я же говорила!,Я же говорила!,21.450,22.495
