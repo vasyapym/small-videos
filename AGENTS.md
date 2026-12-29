@@ -9,5 +9,5 @@ Feedback for every video.
 - How we work: `playbook.md` · tool notes: `technology-notes.md` · recurring bugs: `correction.md`.
 
 ## Improve the workflow
-- Actively improve this repo as you work: it exists to make agents effective and efficient. Notice friction or a better way? Fix it — correct, commit, push as you go. Recurring friction: `correction.md` (whole).
+- Actively improve this repo as you work: it exists to make agents effective and efficient. Notice friction or a better way? Fix it — correct, commit, push as you go. Lasting improvements: `correction.md` (whole).
 - Keep it simple — more complications, more points of failure. Keep text minimal; if you raise a doc budget, tell the user which doc.
