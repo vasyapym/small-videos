@@ -13,6 +13,11 @@
 
 Newest first; quotes are the owner verbatim.
 
+### 2026-12-29 — draft archive
+
+- «"Гадание на валенке" - remove this video and its files from small-viedos repo. or rather create an archive of drafts and put it there»
+- Film 003 moved out of the collection: `drafts/003-valenok/` holds its source, thumb, voice.csv and the release assets (MP4, cover, voice tar); `videos/003-valenok/` and release `v003-valenok` are gone.
+
 ### 2026-12-29 — «Гадание на валенке»
 
 - «i want you to come up with a new video. new idea, etc.»
