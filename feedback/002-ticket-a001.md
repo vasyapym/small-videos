@@ -1,11 +1,8 @@
 # 002 · Талон А001
 
 ## Initial task
-2026-12-27:
-> proceed with this project the same workflow. new round. i want there to be animated people there. some action. it is not understandable as of now. people like mostly if there is some action / events which has to do with people (even if it is just walking around
-
-2026-12-28:
-> second output is from smarter model. so let's do as it says
+2026-12-27 — round 2 of the Reel series, with animated people and action.
+2026-12-28 — follow the plan from the smarter model.
 
 ## Feedback
-- —
+- **7/10** — fine overall, but misses a viral spark; nothing to be excited about.
