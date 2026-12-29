@@ -20,4 +20,4 @@ How a film gets made here.
 ## Notes
 - Small changes can be done directly without a relay when the owner asks.
 - Recurring friction → `correction.md`.
-- Files: `AGENTS.md` (rules) · `playbook.md` (this) · `technology-notes.md` (host) · `NOTES.md` (log) · `feedback/` · `correction.md` · `drafts/`.
+- Files: `AGENTS.md` (rules) · `playbook.md` (this) · `technology-notes.md` (per-tool notes) · `NOTES.md` (log) · `feedback/` · `correction.md` · `drafts/`.

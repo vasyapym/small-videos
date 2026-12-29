@@ -1,30 +1,57 @@
 # Technology notes
 
-Host and pipeline facts for films here. Fix a wrong note in place.
+Tool and language notes — like platform notes. Append findings under the matching section; fix a wrong note in place.
 
-## Host (2026-12-29)
-- macOS 13 Intel x86_64, 4 cores, 8 GB; Google Chrome 159; Node; ffmpeg 6.1.1.
-- Python 3.11 venv: numpy 1.26.4, scipy 1.17.1, soundfile 0.14.0, torch 2.2.2.
-- Bloodshot: not installed; prebuilt CLI is macOS arm64 / Linux x86_64 only.
+## Bloodshot
+- Repo `anomalyco/bloodshot` `dev` (28 Dec 2026 @ `456f168`), targets Blood 0.0.23. Prebuilt CLI: macOS arm64 (15+) and Linux x86_64 only — not this Intel Mac. Reference films in repo: `videos/001-next-please/film.blood`, `videos/002-ticket-a001/film.blood`.
+- Commands: `./scripts/bloodshot setup | verify NAME | render NAME out.mp4 --backend ffmpeg --crf 14..17 | qa --frames DIR --fps 30 --audio decoded.wav`.
+- Vertical: set `Scene.spec` to `CanvasSpec { width_px: EvenPx(1080), height_px: EvenPx(1920), fps: Fps(30), scale: BackingScale.OneX, shutter_samples: SubSamples(1), shutter_deg: ShutterDeg(0), .. }`. Never pass `--preset master|master-10bit|social-x|twitter|web-vp9|draft|previs` (forces 1920×1080@60 or drops audio).
+- Shader: `CustomShaderSpec { id, name, entry, msl, data_map }` in a `ShaderTable`; entry `kernel void NAME(device half4 *img [[buffer(0)]], constant BmCustomUni &u [[buffer(1)]], texture2d<float, access::read> map [[texture(0)]], uint2 gid [[thread_position_in_grid]])`; guard `gx>=u.w||gy>=u.h`; `u.w,u.h,u.time_s,u.params[16]`.
+- Text: `register_font_file` / `register_font_face` + `FontSpec { slot, spec }`; `.ttc` → `spec` is the PostScript name only; PT Sans Narrow Bold + PT Mono Bold verified with Cyrillic.
+- Sound: `MixGraph` (`add_voice`, `add_music`, `foley.chime/.sweep`, reverb, `target_lufs`, `max_dbtp`, `bounce_report`); `read_wav` for Silero WAVs; `AudioClip.single(WAV)`.
+- Gates: audio −24..−12 LUFS, true peak ≤ −1.0 dBTP, 0 clipped, first/last 20 ms < −45 dBFS; ≤3 flashes/s. `verify` clean ≠ `qa` clean — run `qa` on the decoded mp4.
+- Gotchas: `?` on every fallible call; `let` immutable; strict numeric types (`f32`/`f64` suffixes); TTC font errors appear only at render (`--still` first); audio builds even for `--help`.
 
-## Picture — Canvas2D
-- `videos/NNN-slug/film.html` + `film.js`; `film.js` defines `window.renderAt(t)` (seconds) and draws `t=0` on load. Deterministic; seeded PRNG; no `Math.random`.
-- 1080×1920, 30 fps, 900 frames = 30.00 s. Headless Chrome + puppeteer-core: stills for key beats, then `frames/%04d.jpg`; ~134 ms/frame on this host.
-- Fonts confirmed: «PT Sans Narrow» 700, «PT Mono» 700, «Arial Black» 900. Draw ★ ✓ ₽ as paths.
-- Safe zone x 90..930, y 250..1460; one speech bubble at a time; cover = frame 0; final lock from 29.60 s.
+## Blood
+- Target 0.0.23. `let` immutable, `mut` only on mutable params; `fails { bloodshot.Error }` + `?`; qualified literals `bloodshot.EvenPx/Fps/...`; numeric literals need suffixes where ambiguous.
+- Film at `src/examples/<group>/<name>.blood`, namespace `bloodshot.<name>`; outputs under `target/<name>_data/`; `main()`: `provide { bloodshot.FilmHost } { try { bloodshot.run_cli(scene()?) } catch { … } }`.
+- Boilerplate to copy: `rain_on_moon.blood` (629 lines: MSL, MixGraph, Painter, Scene, main); probe `src/examples/studies/probe_vertical.blood`.
 
-## Audio
-- `videos/NNN-slug/sound.py [voice_dir] [out.wav]`: numpy/scipy/soundfile only; reads `voice/L01.wav…`; writes 48 kHz stereo, 30.000 s (1,440,000 samples).
-- Silero `v5_6_ru` via `torch.hub` (`snakers4/silero-models`, ru, `v5_ru`), speakers `eugene`, `aidar`, `kseniya`; 48 kHz mono. Plain, or SSML `rate="fast"` (~1.2×) + FFmpeg `atempo` ≤1.10 to fit; trim −40 dB below peak.
-- Master: −16.0 LUFS ±0.5, true peak ≤ −1.5 dBTP, 0 clipped; strict zeros 0.000–0.180 s and 29.750–30.000 s; measure with `ffmpeg -filter_complex ebur128=peak=true`.
-- Voice credit: Silero TTS, CC BY-NC-SA 4.0 (personal, non-monetised).
+## Canvas2D — headless Chrome + puppeteer-core (003, 004)
+- `film.html` (`<canvas id="c" width="1080" height="1920">`) + `film.js` defining `window.renderAt(t)` (seconds); draws `t=0` on load; no `Math.random`, seeded PRNG.
+- Render via puppeteer-core: viewport 1080×1920, deviceScaleFactor 1; per frame `window.renderAt(t)` then `canvas.toDataURL('image/jpeg', 0.95)` → `%04d.jpg`. Stills for key beats first; full 900-frame run ~134 ms/frame on the current host (load-dependent).
+- Speed: pre-render static sprites (backdrop, tree, glows, grain, settled confetti); avoid per-frame pixel loops; static grain (not animated) is smaller and faster.
+- Glyphs: draw ★ ✓ ₽ (and any symbol outside the font) as paths; text width: measure and shrink to `maxW`, never below class min.
+- Camera: world via `sx=540+(x-cx)*s, sy=960+(y-cy)*s` + rotation about (540,960); screen overlays (clock, bubbles, stamps, cards) unaffected. Lock final frames (clamp t at 29.60) for identical tail.
+- Check stills at 390 px wide for mute readability.
 
-## Encode / QA
-- `ffmpeg -framerate 30 -i frames/%04d.jpg -i mix.wav -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -profile:v high -level 4.2 -r 30 -frames:v 900 -c:a aac -b:a 256k -ar 48000 -ac 2 -movflags +faststart -shortest out.mp4` (~4 min; 34 MB for 004).
-- Check: 900 frames / 30.000 s; `moov` before `mdat`; full decode; LUFS/TP; silent edges; luma scan (≤3 flashes/s); final lock. Cover = frame 0 PNG 1080×1920; thumb `sips -z 960 540 -s formatOptions 45` ≈77 KB (≤80 KB).
-- Usual bug spots: IK bend signs, pose tables, draw order, prop overlaps (bowl/receipt), feet on floor, text wider than its box (fit-to-width).
+## Silero TTS
+- `torch.hub.load(repo_or_dir='snakers4/silero-models', model='silero_tts', language='ru', speaker='v5_ru', trust_repo=True)`; cached v5_ru.pt (~145 MB); torch 2.2.2 CPU; 48 kHz mono; `model.apply_tts(text=..., speaker=..., sample_rate=48000)` or `ssml_text='<speak><prosody rate="fast">…</prosody></speak>'` (~1.2× faster).
+- Russian v5_6_ru voices: `aidar` (m), `baya` (f), `kseniya` (f), `eugene` (m), `xenia` (f). ~0.4–0.6 s per phrase warm; loading 2–6 s.
+- Fit a line: plain if trimmed speech ≤ slot → SSML fast → FFmpeg `atempo` ≤1.10 → start nudge ≤0.15 s. Trim at −40 dB below peak (+10 ms head / 30 ms tail); RMS-normalise ~−20 dBFS active, cap peak −7 dBFS.
+- TTS quirks: write `госту` / `г+осту` (not `ГОСТ`); auto-stress is usually right — check `Госрасстрел`, `оливье`, `ипотека`, `наступившим`, `одиннадцатого`.
+- Licence: v5_6_ru CC BY-NC-SA 4.0 (personal non-monetised, credit in README); MIT alt `v5_cis_base` (29 ru speakers, manual `+` stress).
+- English: local Kokoro‑82M (Apache 2.0, CPU, 54 voices) is the usual upgrade; Piper / Chatterbox (MIT) also local; cloud free tiers: ElevenLabs 10k credits/mo (non-commercial, attribution), Google Cloud TTS / Azure F0 monthly allowances.
 
-## Repo
-- `.gitignore` drops `*.mp4 *.wav *.mov *.zip`: media goes to Releases (`vNNN-slug`: `<slug>.mp4`, `<slug>-cover.png`, `<slug>-voice.tar.gz`); force-add only into `drafts/`.
-- `catalog.json` newest first; `python3 scripts/sync_readme.py`; `thumb.jpg` 540×960 ≤80 KB; `voice.csv`: `id,speaker,processing,duration_ms,tts_text,caption,target_start_s,target_end_s`.
+## Python audio — numpy / scipy / soundfile
+- `sound.py [voice_dir] [out.wav]`: numpy/scipy/soundfile only; reads `voice/L01.wav…`; writes 48 kHz stereo 30.000 s = 1,440,000 samples (PCM24, TPDF dither, forced-zero edges after dither).
+- Synth: float64 buses; scipy Butterworth SOS, RBJ peaking biquads, `fftconvolve` reverb; per-cue deterministic seeds; sum buses → master.
+- Voice chain: hp/lp + peaking EQ + `tanh(drive·x)/tanh(drive)`; intercom = bandpass 450–3200 Hz (order 4) → EQ → `tanh(2.2·x)` → bandpass; close = hp/lp + light drive, no intercom; send to room reverb.
+- Intercom clicks on/off around lines (not L16 close); schedule off ≥ voice end + 0.02 s.
+- Master: DC hp 22 Hz → static gain to −16.0 LUFS ±0.5 → 4× oversampled lookahead limiter, ceiling −1.8 dBTP (target ≤ −1.5) → verify; 0 clipped; strict zeros 0.000–0.180 s and 29.750–30.000 s.
+- Verify: `ffmpeg -i mix.wav -filter_complex ebur128=peak=true -f null -`; decode the final mp4 and check edges/clipping/stereo correlation.
+
+## FFmpeg 6.1.1 (`~/.local/bin`)
+- Encode: `ffmpeg -framerate 30 -i frames/%04d.jpg -i mix.wav -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -profile:v high -level 4.2 -r 30 -frames:v 900 -c:a aac -b:a 256k -ar 48000 -ac 2 -movflags +faststart -shortest out.mp4` (~4 min; 30.000 s; 004 = 34 MB).
+- Check: `ffprobe` streams; `-count_frames` (900); `-f null -` full decode; `ebur128=peak=true`; raw luma scan `-vf scale=270:480,format=gray -f rawvideo`; `moov` before `mdat`. AAC decode adds priming (1,440,768 samples) but edges stay zero.
+- Cover: `ffmpeg -i frames/0000.jpg -frames:v 1 cover.png` (1080×1920 PNG). Thumb: `sips -z 960 540 -s formatOptions 45` → 540×960 ≈77 KB (≤80 KB).
+- `atempo` preserves pitch; use ≤1.10.
+
+## macOS fonts / system
+- Confirmed Cyrillic in Chrome: `PT Sans Narrow` 700, `PT Mono` 700, `Arial Black` 900; also Impact, DIN Condensed Bold, DIN Alternate Bold, Georgia, Helvetica Neue, Avenir Next. Files: `/System/Library/Fonts/Supplemental/PTSans.ttc`, `PTMono.ttc`.
+- Current host (2026-12-29): macOS 13 Intel x86_64, 4 cores, 8 GB; Chrome 159; Node + puppeteer-core; Python 3.11 venv (numpy 1.26.4, scipy 1.17.1, soundfile 0.14.0, torch 2.2.2); ffmpeg 6.1.1.
+
+## Repo / git
+- `.gitignore` drops `*.mp4 *.wav *.mov *.zip`: media goes to Releases (`vNNN-slug`: `<slug>.mp4`, `<slug>-cover.png`, `<slug>-voice.tar.gz`); only a draft MP4 is `git add -f` into `drafts/`.
+- `catalog.json` newest first → `python3 scripts/sync_readme.py`; `thumb.jpg` 540×960 ≤80 KB; `voice.csv`: `id,speaker,processing,duration_ms,tts_text,caption,target_start_s,target_end_s`.
 - Sources `videos/NNN-slug/`; drafts `drafts/NNN-slug/`; feedback `feedback/NNN-slug.md`.
