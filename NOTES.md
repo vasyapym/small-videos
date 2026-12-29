@@ -13,6 +13,10 @@
 
 Newest first; quotes are the owner verbatim.
 
+### 2026-12-29 — «Вы проспали.»
+
+- 1 января 11:47 — доставка Госрасстрела на дом: курьер в бахилах, окно № 1 на планшете, фото 3×4, ипотека, тройная хлопушка, конфетти, веник и 499 ₽, «Живите. Одиннадцатого — на работу.». Canvas2D (`film.html`, `film.js`) + Python synth (`sound.py`) + Silero v5_6_ru (`eugene`, `aidar`, `kseniya`); 30 s, 1080×1920@30.
+
 ### 2026-12-29 — draft archive
 
 - «"Гадание на валенке" - remove this video and its files from small-viedos repo. or rather create an archive of drafts and put it there»

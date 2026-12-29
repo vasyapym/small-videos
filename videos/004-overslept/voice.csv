@@ -1,0 +1,18 @@
+id,speaker,processing,duration_ms,tts_text,caption,target_start_s,target_end_s
+L01,eugene,courier/plain,682.0,Вы проспали.,Вы проспали.,0.25,0.94
+L02,eugene,courier/plain,1770.0,Госрасстрел. Доставка на дом.,Госрасстрел. Доставка на дом.,1.85,3.62
+L03,aidar,citizen/ssml_fast+atempo/atempo1.100,900.0,Я оливье ем!,Я оливье ем!,4.05,4.95
+L04,kseniya,intercom/ssml_fast,2134.0,Окно один на связи. Встаньте ровно.,Окно один на связи. Встаньте ровно.,5.35,7.49
+L05,aidar,citizen/ssml_fast,866.0,"Может, завтра?","Может, завтра?",7.85,8.75
+L06,kseniya,intercom/ssml_fast+atempo/atempo1.100,1496.4,Нет. Фото три на четыре.,Нет. Фото три на четыре.,9.10,10.60
+L07,eugene,courier/plain,816.0,Ипотека есть?,Ипотека есть?,11.25,12.07
+L08,aidar,citizen/ssml_fast,978.0,На двадцать лет.,На двадцать лет.,12.50,13.48
+L09,kseniya,intercom/ssml_fast,770.0,Сочувствую.,Сочувствую.,13.85,14.62
+L10,eugene,courier/plain,1086.0,Загадывайте желание.,Загадывайте желание.,14.95,16.04
+L11,kseniya,intercom/plain,290.0,Три.,Три.,16.90,17.20
+L12,kseniya,intercom/ssml_fast+atempo/atempo1.100,470.0,Два.,Два.,17.90,18.37
+L13,eugene,courier/plain,752.0,С наступившим.,С наступившим.,20.40,21.16
+L14,eugene,courier/ssml_fast,1612.0,Уборка — ваша. Плюс доставка.,Уборка — ваша. Плюс доставка.,21.95,23.67
+L15,eugene,courier/plain,1486.0,Оцените курьера на пять звёзд.,Оцените курьера на пять звёзд.,24.30,25.79
+L16,kseniya,close/plain,650.0,Живите.,Живите.,26.35,27.00
+L17,kseniya,intercom/ssml_fast,1426.0,Одиннадцатого — на работу.,Одиннадцатого — на работу.,27.25,28.68

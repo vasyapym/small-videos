@@ -3,6 +3,7 @@ Short vertical videos made in code and generated media; sources are in `videos/N
 <!-- CATALOG:START -->
 | # | Title | Date | Dur | Watch | Source | Note |
 |---:|:---|:---:|---:|:---|:---|:---|
+| 004 | Вы проспали. | 2026-12-29 | 30 s | [MP4](https://github.com/vasyapym/small-videos/releases/download/v004-overslept/overslept.mp4) · [thumb](videos/004-overslept/thumb.jpg) | [film.html](videos/004-overslept/film.html) | 1 января 11:47 · доставка |
 | 002 | Талон А001 | 2026-12-28 | 30 s | [MP4](https://github.com/vasyapym/small-videos/releases/download/v002-ticket-a001/ticket-a001.mp4) · [thumb](videos/002-ticket-a001/thumb.jpg) | [film.blood](videos/002-ticket-a001/film.blood) | 1 января 09:00 |
 | 001 | Следующий. | 2026-12-27 | 29.5 s | [MP4](https://github.com/vasyapym/small-videos/releases/download/v001-next-please/next-please.mp4) · [thumb](videos/001-next-please/thumb.jpg) | [film.blood](videos/001-next-please/film.blood) | архив |
 <!-- CATALOG:END -->
