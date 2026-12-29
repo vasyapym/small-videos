@@ -4,9 +4,9 @@ How a film gets made here.
 
 ## Rules
 - Read `AGENTS.md` and the film's `feedback/<id>-<slug>.md` first.
-- No default wholesome or feel-good turn — it reads cheap. Follow the meme's register; dark or bleak is fine when the meme is. No low-hanging jokes.
+- No default wholesome or feel-good turn — it reads cheap. Follow the meme's register; dark or bleak is fine when the meme is. No low-hanging jokes. (A film the owner explicitly asks to be wholesome follows the brief — the owner's word overrides this default.)
 - Every film: animated people and action; readable on mute; correct meme dates (1 January).
-- Format: 1080×1920, 30 fps, 27–30 s, H.264 + AAC, cover = frame 0.
+- Format: 1080×1920 vertical, or 1920×1080 horizontal when the film is a desktop greeting; 30 fps, 26–30 s, H.264 High yuv420p + AAC 48 kHz stereo + faststart, cover = frame 0; thumb 540×960 (or 960×540 horizontal), ≤80 KB.
 
 ## Process
 1. **Thinker brief** (Fable 5.2): concept, plot, script, look, sound, voice, route → accepted `decisions` + `script`.

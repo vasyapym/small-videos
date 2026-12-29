@@ -9,6 +9,7 @@
 - Creative model decides; two briefs per round — thinker, then design-only code designer.
 - Silero voice: personal, non-monetised, credited CC BY-NC-SA 4.0.
 - Before touching a video, read `AGENTS.md` and its `feedback/<id>-<slug>.md`.
+- Workflow fixes go into this repo's docs — never edit the orchestrate skill (owner, 2026-12-29).
 
 ## Log
 

@@ -3,7 +3,7 @@
 Tool and language notes — like platform notes. Append findings under the matching section; fix a wrong note in place.
 
 ## Bloodshot
-- Repo `anomalyco/bloodshot` `dev` (28 Dec 2026 @ `456f168`), targets Blood 0.0.23. Prebuilt CLI: macOS arm64 (15+) and Linux x86_64 only — not this Intel Mac. Reference films in repo: `videos/001-next-please/film.blood`, `videos/002-ticket-a001/film.blood`.
+- Repo `anomalyco/bloodshot` `dev` (28 Dec 2026 @ `456f168`), targets Blood 0.0.23. Prebuilt CLI: macOS arm64 (15+) and Linux x86_64 — works on the current arm64 Mac (2026-12-29: `./scripts/bloodshot verify probe_vertical` CLEAN, 90 frames, 64 ms); unavailable on the earlier Intel host. Reference films in repo: `videos/001-next-please/film.blood`, `videos/002-ticket-a001/film.blood`.
 - Commands: `./scripts/bloodshot setup | verify NAME | render NAME out.mp4 --backend ffmpeg --crf 14..17 | qa --frames DIR --fps 30 --audio decoded.wav`.
 - Vertical: set `Scene.spec` to `CanvasSpec { width_px: EvenPx(1080), height_px: EvenPx(1920), fps: Fps(30), scale: BackingScale.OneX, shutter_samples: SubSamples(1), shutter_deg: ShutterDeg(0), .. }`. Never pass `--preset master|master-10bit|social-x|twitter|web-vp9|draft|previs` (forces 1920×1080@60 or drops audio).
 - Shader: `CustomShaderSpec { id, name, entry, msl, data_map }` in a `ShaderTable`; entry `kernel void NAME(device half4 *img [[buffer(0)]], constant BmCustomUni &u [[buffer(1)]], texture2d<float, access::read> map [[texture(0)]], uint2 gid [[thread_position_in_grid]])`; guard `gx>=u.w||gy>=u.h`; `u.w,u.h,u.time_s,u.params[16]`.
@@ -24,10 +24,12 @@ Tool and language notes — like platform notes. Append findings under the match
 - Glyphs: draw ★ ✓ ₽ (and any symbol outside the font) as paths; text width: measure and shrink to `maxW`, never below class min.
 - Camera: world via `sx=540+(x-cx)*s, sy=960+(y-cy)*s` + rotation about (540,960); screen overlays (clock, bubbles, stamps, cards) unaffected. Lock final frames (clamp t at 29.60) for identical tail.
 - Check stills at 390 px wide for mute readability.
+- Horizontal 16:9 (1920×1080, 780 frames = 26.000 s; 2026-12-29): same `film.html`/`film.js`; viewport 1920×1080; room/room-group matrix + screen-space bubbles; 24 ms/frame ≈ 19 s for 780 frames on the current host. Free zones x 60–640 / 1280–1860, y 60–470 (pre-flip) and 560–1030 (post); stills checked at 480 px wide; cover 1920×1080 PNG, thumb 960×540 ≤80 KB.
 
 ## Silero TTS
-- `torch.hub.load(repo_or_dir='snakers4/silero-models', model='silero_tts', language='ru', speaker='v5_ru', trust_repo=True)`; cached v5_ru.pt (~145 MB); torch 2.2.2 CPU; 48 kHz mono; `model.apply_tts(text=..., speaker=..., sample_rate=48000)` or `ssml_text='<speak><prosody rate="fast">…</prosody></speak>'` (~1.2× faster).
-- Russian v5_6_ru voices: `aidar` (m), `baya` (f), `kseniya` (f), `eugene` (m), `xenia` (f). ~0.4–0.6 s per phrase warm; loading 2–6 s.
+- `torch.hub.load(repo_or_dir='snakers4/silero-models', model='silero_tts', language='ru', speaker='v5_ru', trust_repo=True)`; cached v5_ru.pt (~145 MB); torch 2.2.2 / 2.16.0 CPU; 48 kHz mono; `model.apply_tts(text=..., speaker=..., sample_rate=48000)` or `ssml_text='<speak><prosody rate="fast">…</prosody></speak>'` (~1.2× faster).
+- Fresh venv also needs `omegaconf` (`uv pip install ... torch omegaconf`): without it `torch.hub.load` fails `ModuleNotFoundError: omegaconf`. Cold load incl. the ~139 MB `v5_ru.pt` download ≈ 20 s; `model.speakers` is a list of strings; all five voices incl. `baya` work (2026-12-29).
+- Russian v5_6_ru voices: `aidar` (m), `baya` (f), `kseniya` (f), `eugene` (m), `xenia` (f). ~0.4–0.6 s per phrase warm; loading 2–6 s warm (cold with download ~20 s).
 - Fit a line: plain if trimmed speech ≤ slot → SSML fast → FFmpeg `atempo` ≤1.10 → start nudge ≤0.15 s. Trim at −40 dB below peak (+10 ms head / 30 ms tail); RMS-normalise ~−20 dBFS active, cap peak −7 dBFS.
 - TTS quirks: write `госту` / `г+осту` (not `ГОСТ`); auto-stress is usually right — check `Госрасстрел`, `оливье`, `ипотека`, `наступившим`, `одиннадцатого`.
 - Licence: v5_6_ru CC BY-NC-SA 4.0 (personal non-monetised, credit in README); MIT alt `v5_cis_base` (29 ru speakers, manual `+` stress).
@@ -41,17 +43,18 @@ Tool and language notes — like platform notes. Append findings under the match
 - Master: DC hp 22 Hz → static gain to −16.0 LUFS ±0.5 → 4× oversampled lookahead limiter, ceiling −1.8 dBTP (target ≤ −1.5) → verify; 0 clipped; strict zeros 0.000–0.180 s and 29.750–30.000 s.
 - Verify: `ffmpeg -i mix.wav -filter_complex ebur128=peak=true -f null -`; decode the final mp4 and check edges/clipping/stereo correlation.
 
-## FFmpeg 6.1.1 (`~/.local/bin`)
-- Encode: `ffmpeg -framerate 30 -i frames/%04d.jpg -i mix.wav -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -profile:v high -level 4.2 -r 30 -frames:v 900 -c:a aac -b:a 256k -ar 48000 -ac 2 -movflags +faststart -shortest out.mp4` (~4 min; 30.000 s; 004 = 34 MB).
-- Check: `ffprobe` streams; `-count_frames` (900); `-f null -` full decode; `ebur128=peak=true`; raw luma scan `-vf scale=270:480,format=gray -f rawvideo`; `moov` before `mdat`. AAC decode adds priming (1,440,768 samples) but edges stay zero.
-- Cover: `ffmpeg -i frames/0000.jpg -frames:v 1 cover.png` (1080×1920 PNG). Thumb: `sips -z 960 540 -s formatOptions 45` → 540×960 ≈77 KB (≤80 KB).
+## FFmpeg 6 (`~/.local/bin`; 6.0 here, 6.1.1 on the earlier host)
+- Encode: `ffmpeg -framerate 30 -i frames/%04d.jpg -i mix.wav -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -profile:v high -level 4.2 -r 30 -frames:v 900 -c:a aac -b:a 256k -ar 48000 -ac 2 -movflags +faststart out.mp4` (~4 min for 900 frames; 30.000 s; 004 = 34 MB; 780 frames ≈ 19 s render + encode). Do NOT add `-shortest`: with AAC priming it drops the last video frame (780 → 779 at 26.000 s, seen 2026-12-29) — keep `-frames:v N` and check `-count_frames`.
+- Loudness in ffmpeg: single-pass `loudnorm` undershoots on short clips (−19.1 LUFS when targeting −16) — use two-pass with `measured_*` + `linear=true`; follow it with `aformat=sample_rates=48000:channel_layouts=stereo` (not `aresample`).
+- Check: `ffprobe` streams; `-count_frames` (900/780); `-f null -` full decode; `ebur128=peak=true`; raw luma scan `-vf scale=270:480,format=gray -f rawvideo`; `moov` before `mdat`. AAC decode adds priming (1,440,768 samples for 30 s) but edges stay zero.
+- Cover: `ffmpeg -i frames/0000.jpg -frames:v 1 cover.png` (1080×1920 vertical; 1920×1080 horizontal PNG). Thumb: `sips -z 960 540 -s formatOptions 45` → 540×960 ≤80 KB vertical; horizontal `sips -z 540 960 ...` → 960×540 (or `ffmpeg -vf scale=960:540 -q:v 3`).
 - `atempo` preserves pitch; use ≤1.10.
 
 ## macOS fonts / system
 - Confirmed Cyrillic in Chrome: `PT Sans Narrow` 700, `PT Mono` 700, `Arial Black` 900; also Impact, DIN Condensed Bold, DIN Alternate Bold, Georgia, Helvetica Neue, Avenir Next. Files: `/System/Library/Fonts/Supplemental/PTSans.ttc`, `PTMono.ttc`.
-- Current host (2026-12-29): macOS 13 Intel x86_64, 4 cores, 8 GB; Chrome 159; Node + puppeteer-core; Python 3.11 venv (numpy 1.26.4, scipy 1.17.1, soundfile 0.14.0, torch 2.2.2); ffmpeg 6.1.1.
+- Current host (2026-12-29): macOS 27.2.1 arm64 (Apple A18 Pro, 6 CPUs, 8 GB); Chrome 159.0.8154.113; Node 24 + puppeteer-core 23.11.1 (under `~/Documents/vasyapym.io/portfolio/node_modules`, require by absolute path); Python 3.11 venv (numpy 2.4.6, scipy 1.17.1, soundfile 0.14.0, torch 2.16.0, omegaconf 2.4.0); ffmpeg 6.0; Bloodshot 0.1.1 works.
 
 ## Repo / git
 - `.gitignore` drops `*.mp4 *.wav *.mov *.zip`: media goes to Releases (`vNNN-slug`: `<slug>.mp4`, `<slug>-cover.png`, `<slug>-voice.tar.gz`); only a draft MP4 is `git add -f` into `drafts/`.
-- `catalog.json` newest first → `python3 scripts/sync_readme.py`; `thumb.jpg` 540×960 ≤80 KB; `voice.csv`: `id,speaker,processing,duration_ms,tts_text,caption,target_start_s,target_end_s`.
+- `catalog.json` newest first → `python3 scripts/sync_readme.py`; `thumb.jpg` 540×960 vertical or 960×540 horizontal, ≤80 KB; `voice.csv`: `id,speaker,processing,duration_ms,tts_text,caption,target_start_s,target_end_s`.
 - Sources `videos/NNN-slug/`; drafts `drafts/NNN-slug/`; feedback `feedback/NNN-slug.md`.
