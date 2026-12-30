@@ -1,0 +1,98 @@
+# Bloodshot notes
+
+Verified on CLI **0.1.1** / repo dev **b5e6d4b** (2026-12-31, macOS arm64); targets Blood 0.0.23. Source clone `~/Documents/bloodshot-film`. Prebuilt CLI macOS arm64 (15+) and Linux x86_64; unavailable on Intel Macs. Reusable probe film (canvas, RGBA image layers, LayerTransform, MSL shader + data map, Cyrillic faces, MixGraph WAV): task probe `probe_family_ny.blood`.
+Reference films in repo: `videos/001-next-please/film.blood`, `videos/002-ticket-a001/film.blood`. Generic boilerplate: `rain_on_moon.blood`; `probe_vertical.blood` predates the `StyledTextSpec` change (see Gotchas).
+
+## Commands & measured timings (macOS arm64, 1080×1920)
+- `./scripts/bloodshot setup | build NAME | verify NAME | render NAME out.mp4 --backend ffmpeg --crf 14..17 | qa --frames DIR --fps 30 --audio decoded.wav`.
+- Built binary: `./target/NAME --lint` → `CLEAN (frames, findings, ms)`; `--stills DIR --at f0,f5`; `-o out.mp4 --from f0 --to f10 --backend ffmpeg --crf 16`. Never pass `--preset master|master-10bit|social-x|twitter|web-vp9|draft|previs` (forces 1920×1080@60 or drops audio).
+- First film build ~118 s (engine relink), incremental film rebuild ~9.5 s; lint ~1 s; 10 stills 0.5 s warm; 10-frame 1080×1920 H.264+AAC ~0.7–0.8 s (~16–18 fps) — encoding dominates, not frame render.
+
+## Canvas
+```blood
+spec: bloodshot.CanvasSpec {
+    width_px: bloodshot.EvenPx(1080u32), height_px: bloodshot.EvenPx(1920u32),
+    fps: bloodshot.Fps(30u32), scale: bloodshot.BackingScale.OneX,
+    shutter_samples: bloodshot.SubSamples(1u8), shutter_deg: bloodshot.ShutterDeg(0u16),
+}
+```
+- `BackingScale.OneX` at 1080×1920 → 1 pt = 1 px; default Retina2x would give a 960×540 pt grid at 1920×1080.
+- Frame count ceils: 10 frames at 30 fps needs `duration_ns = 333_333_333u64` (`333_333_334` gives 11).
+- Gates: audio −24..−12 LUFS, true peak ≤ −1.0 dBTP, 0 clipped, first/last 20 ms < −45 dBFS; ≤3 flashes/s. `verify` clean ≠ `qa` clean — run `qa` on the decoded mp4.
+
+## Images & layers (RGBA8 2D compositing)
+```blood
+// Scene { images: [ImageSpec { slot: 1u32, path: "/abs/card.png" }, ...] }   // 1-based slot, max 64
+stage.image(1u32, ui.Rect.new(x, y, w, h), alpha)
+stage.image_clipped(2u32, rect, clip_rect, alpha, false)   // overlay=true bypasses CameraRig
+
+let xf = bloodshot.gpu.LayerTransform.about(540.0, 860.0)
+    .scaled(0.86 + 0.14 * p).rotated(-5.0 + 10.0 * p).faded(0.55 + 0.45 * p).moved(0.0, 26.0 - 26.0 * p)
+stage.layer_begin(v, xf)
+stage.image(1u32, rect, 1.0)                               // content drawn at rest pose
+stage.layer_end(v)
+```
+- PNG/JPEG/WebP/HEIC paths resolve from process cwd — use absolute paths or run from repo root. Straight-alpha RGBA8; transparent texels are colour-bled on upload. Alpha ≤0.001 / zero-size rect silently dropped. Slots are 1-based (0 rejected).
+- Layers are non-nesting, composite in open order above unlayered art, max 64; take images, text, shader stamps, tri/lights. `LayerTransform` builders: `identity/about/scaled/rotated/moved/faded/blurred/blended/lerp`.
+
+## Custom MSL shader + data map
+```blood
+// kernel void NAME(device half4 *img [[buffer(0)]], constant BmCustomUni &u [[buffer(1)]],
+//   texture2d<float, access::read> map [[texture(0)]], uint2 gid [[thread_position_in_grid]])
+// guard: uint gx = u.x0 + gid.x; uint gy = u.y0 + gid.y; if (gx >= u.w || gy >= u.h) return;
+// img[gy * u.stride + gx] = half4(col.r, col.g, col.b, 1.0f);
+let shaders = bloodshot.gpu.ShaderTable {}
+let shader = shaders.add(bloodshot.gpu.CustomShaderSpec {
+    id: 0u32, name: "slug", entry: "NAME", msl: MSL, data_map: "/abs/table.png"   // data_map optional
+})?
+stage.full_frame(shader.stamp(params), bloodshot.secs(sample.t_ns))
+```
+- `CustomShaderSpec { id, name, entry, msl, data_map = "", denoise = false }`; `BmCustomUni` exposes `w,h,x0,y0,stride,time_s,params[16]` (+ helpers `bm_to_lin/bm_to_srgb/bm_hash/bm_u01`). `CustomParams.zero().set(i, v)` / `.color/.vec2/.vec4`.
+- `data_map` binds an RGBA8 texture at `texture(0)`; read with `map.read(uint2(col,row))` (0..1 unorm, row 0 top). Without data_map omit the texture param.
+- `half4` full-frame kernels draw the linear HDR plate beneath ink — shader bg + images + text is the natural stack. `uchar4` wraps on top and is BGRA.
+
+## Fonts + Cyrillic text
+```blood
+let _ = bloodshot.register_font_face("/System/Library/Fonts/Supplemental/PTSans.ttc", "PTSans-Bold", FACE_B)
+let _ = bloodshot.register_font_face("/System/Library/Fonts/Supplemental/PTMono.ttc", "PTMono-Bold", FACE_M)
+// Scene.fonts MUST include every user face slot 16..=255:
+fonts.push(bloodshot.FontSpec { slot: FACE_B, spec: "PTSans-Bold" })
+// measure in scene builder (needs bloodshot.TextHost):
+540.0 - bloodshot.exact_advance(s, size_pt, face) * 0.5
+// draw:
+let style = bloodshot.TypeStyle.new(92.0, FACE_B, ink).tracking(0.0)
+stage.type_line(mut v, "title", T, bloodshot.StyledTextSpec { x, y, style })
+```
+- Verified macOS faces: `PTSans-Bold`, `PTSans-Regular`, `PTSans-NarrowBold`, `PTSans-Italic` in `PTSans.ttc`; `PTMono-Bold` in `PTMono.ttc`. `.ttc` `FontSpec.spec` is the PostScript name only.
+- **`Stage.type_line` at b5e6d4b takes `StyledTextSpec { x, y, style }`** (old 6-arg calls in `probe_vertical.blood`/`probe_next_fonts.blood` no longer compile). `(x, y)` is the line-box top-left.
+- **`tracking(0.0)` on a registered face.** Nonzero `.tracking()` makes `type_line` use per-glyph fallback advances (~30% too wide in probe). For tracked custom type use `FaceTable.measure`/`exact_char_offsets` + `draw_text_tracked_at`.
+- `register_font_*` only feeds metrics; renderer binds only `Scene.fonts` — missing slot fails capture closed. Wrap custom-face text in `stage.bleed_begin(v)`/`stage.bleed_end(v)` so verifier fallback advance boxes don't flag overflow.
+
+## Sound (`MixGraph` + WAV)
+```blood
+let mg = bloodshot.MixGraph.new(DUR_NS, 48000u32)
+let tone = bloodshot.read_wav(TONE_WAV)?                 // mono 44.1k 16-bit OK
+mg.add_voice(tone, at_ns, src_in, src_out, trim_db)      // active speech −18 dBFS, resampled
+mg.foley.chime(at_ns, 660.0, 900.0, 0.10, 0.0, 0.12)     // at, freq_hz, dur_ms, harm2, pan, gain
+mg.reverb = bloodshot.AuxReverbConfig { flush_tail: false }   // else +~1.82 s tail!
+mg.set_reverb_sends(0.10, 0.0, 0.0)                      // voice, music, foley
+mg.target_lufs = -16.5; mg.max_dbtp = -1.6
+let bounce = mg.bounce_report()
+bloodshot.write_wav_i16(MIX_WAV, bounce.buffer)?
+// Scene.audio: [bloodshot.AudioClip.single(MIX_WAV)]
+```
+- `AuxReverbConfig` defaults `decay_s=1.8`, `predelay_ms=24`, `flush_tail=true`; `flush_tail=true` appends decay+predelay (~1.82 s) to the bounce (probe_vertical 3.0 s → 4.824 s; 0.333 s → 2.157 s). Set `flush_tail: false` to keep `mix.wav` exactly `duration_ns`.
+- `MixGraph`: `add_voice/add_music`, `set_reverb_sends`, `target_lufs/max_dbtp`, `bounce_report` → `MixBounce { buffer, report }`; `read_wav(path)`, `write_wav_i16(path, buf)`; `AudioClip.single(path)` (`AudioClip { start_ns, gain_db, src_in_ns, src_out_ns, fade_in_ns, fade_out_ns, gain_keys }`). Foley helpers: `Track.chime/sweep`, `Track.mix_buffer`, `Track.modal_pop`, `Track.add_studio_bed`.
+
+## Blood language gotchas
+- `?` on every fallible call; `let` immutable; strict numeric types (`f32`/`f64`); audio builds even for `--help`.
+- Film at `src/examples/<group>/<name>.blood`, namespace `bloodshot.<name>`; outputs under `target/<name>_data/`; `main()`: `provide { bloodshot.FilmHost } { try { bloodshot.run_cli(scene()?) } catch { … } }`.
+- Local clone `~/Documents/bloodshot-film` can hold untracked stale probe files referencing removed names; `blood load` fails on them. Move the offending `src/examples/...` files aside (then restore), or delete them if your own.
+- TTC font errors appear only at render (`--still` first).
+
+## Python DSP venv (sound.py)
+```sh
+~/.local/bin/uv venv --python 3.11 .venv
+~/.local/bin/uv pip install --python .venv/bin/python numpy scipy soundfile
+```
+- Verified: Python 3.11.18, numpy 2.4.6, scipy 1.17.1, soundfile 0.14.0 (libsndfile 1.2.2); no torch/omegaconf needed for `sound.py`. `sf.read` gives `(frames, 2)` float64; PCM_24 roundtrip and `scipy.signal.butter/sosfilt` OK. Run `sound.py` with `.venv/bin/python`.

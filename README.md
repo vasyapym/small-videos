@@ -1,5 +1,5 @@
 # small-videos
-Short videos made in code and generated media (vertical and horizontal); sources are in `videos/NNN-slug/`; docs: [AGENTS.md](AGENTS.md), [playbook.md](playbook.md), [technology-notes.md](technology-notes.md), [NOTES.md](NOTES.md), [feedback/](feedback/), [correction.md](correction.md).
+Short videos made in code and generated media (vertical and horizontal); sources are in `videos/NNN-slug/`; docs: [AGENTS.md](AGENTS.md), [playbook.md](playbook.md), [technology-notes.md](technology-notes.md), [bloodshot-notes.md](bloodshot-notes.md), [NOTES.md](NOTES.md), [feedback/](feedback/), [correction.md](correction.md).
 <!-- CATALOG:START -->
 | # | Title | Date | Dur | Watch | Source | Note |
 |---:|:---|:---:|---:|:---|:---|:---|
