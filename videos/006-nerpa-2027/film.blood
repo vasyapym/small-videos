@@ -1,0 +1,3006 @@
+/// «Нерпа по делу» (nerpa-2027) — New Year greeting film, 1080x1920 @ 30 fps, 26.0 s (780 frames).
+/// Round 1 mechanical film build: visual design (part 1) + motion (part 2), built on Bloodshot.
+/// One full-frame MSL world shader (sky, snow, star, digit cuts, water, falling snow, grain,
+/// vignette) + vector city, parametric seal, snow burst/name, foreground flakes + overlay type.
+namespace bloodshot.nerpa_2027
+
+priv const DUR_NS: u64 = 26_000_000_000u64
+priv const FPS: u32 = 30u32
+priv const W_PX: u32 = 1080u32
+priv const H_PX: u32 = 1920u32
+priv const TAU: f32 = 6.2831853
+priv const PI: f32 = 3.1415927
+
+// Fonts live in the task probe folder.
+priv const FONT_DIR: str = "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_pet project/2026-12-29-ekaterina-new-year/round-1/probe/fonts"
+priv const MARCK_TTF: str = "${FONT_DIR}/MarckScript-Regular.ttf"
+priv const PTSANS_TTC: str = "${FONT_DIR}/PTSans.ttc"
+priv const PTSERIF_TTC: str = "${FONT_DIR}/PTSerif.ttc"
+priv const FACE_MARCK: u8 = 16u8
+priv const FACE_PTSANS: u8 = 17u8
+priv const FACE_PTSERIF_IT: u8 = 18u8
+
+// Wording (unchanged).
+priv const NAME_TEXT: str = "Кацярына,"
+priv const PHRASE_TEXT: str = "с наступающим Новым"
+priv const GODOM_TEXT: str = "годом!"
+priv const CAP_L1: str = "Нева, конец декабря"
+priv const CAP_L2: str = "Балтийская нерпа."
+priv const CAP_L3: str = "В Неву заходит редко."
+priv const CAP_L4: str = "Сегодня — по делу:"
+priv const CAP_L5: str = "к Екатерине."
+priv const CAP_L6: str = "Старый год убирает аккуратно."
+priv const CAP_L7: str = "Новый — печатает лично."
+priv const CAP_L8: str = "Это — от души."
+
+// Full-frame world shader (part 1 shader.txt, entry pe_world; parameter indices in constants.txt).
+priv const MSL: str = "
+// Entry: pe_world. Prepend CUSTOM_MSL_PREAMBLE. Parameter indices are listed in constants.
+// Slots: A, B, C, D as 6, D as seal 7. Coordinates are 1080x1920 world px.
+constant float2 PE_SC[5] = { float2(275.0f,885.0f), float2(790.0f,885.0f), float2(275.0f,1410.0f), float2(790.0f,1410.0f), float2(790.0f,1410.0f) };
+constant float PE_SS[5] = { 0.95f, 0.95f, 1.05f, 1.05f, 1.05f };
+constant int PE_SK[5] = { 2, 0, 2, 6, 7 };
+constant float2 PE_SP[7] = { float2(-60.0f,168.0f), float2(-35.0f,70.0f), float2(40.0f,-10.0f), float2(84.0f,-72.0f), float2(128.0f,-134.0f), float2(85.0f,-160.0f), float2(-108.0f,-157.0f) };
+constant float PE_SR[7] = { 20.0f, 44.0f, 54.0f, 52.0f, 44.0f, 44.0f, 42.0f };
+constant float2 PE_WH[5] = { float2(-205.0f,-168.0f), float2(-212.0f,-152.0f), float2(-212.0f,-134.0f), float2(-202.0f,-118.0f), float2(-190.0f,-104.0f) };
+static float3 pe_rgb(float r, float g, float b) { return float3(r, g, b) / 255.0f; }
+static float3 pe_lin(float3 c) {
+    c = clamp(c, float3(0.0f), float3(1.0f));
+    return select(pow((c + 0.055f) / 1.055f, float3(2.4f)), c / 12.92f, c <= float3(0.04045f));
+}
+static float pe_hash(float2 p) {
+    p = fract(p * float2(0.12334f, 0.45621f));
+    p += dot(p, p + 45.32f);
+    return fract(p.x * p.y);
+}
+static float pe_noise(float2 p) {
+    float2 i = floor(p); float2 f = fract(p); f = f * f * (3.0f - 2.0f * f);
+    float a = mix(pe_hash(i), pe_hash(i + float2(1.0f, 0.0f)), f.x);
+    float b = mix(pe_hash(i + float2(0.0f, 1.0f)), pe_hash(i + float2(1.0f, 1.0f)), f.x);
+    return mix(a, b, f.y);
+}
+static float pe_seg(float2 p, float2 a, float2 b) {
+    float2 d = b - a; float h = clamp(dot(p - a, d) / dot(d, d), 0.0f, 1.0f);
+    return length(p - a - d * h);
+}
+static float pe_ell(float2 p, float2 r) {
+    float k0 = length(p / r); float k1 = length(p / (r * r));
+    return k1 < 0.000001f ? -min(r.x, r.y) : k0 * (k0 - 1.0f) / k1;
+}
+static float pe_arc(float2 p, float2 c, float r, float mid, float hf) {
+    float2 v = p - c; float a = atan2(v.y, v.x) - mid;
+    a -= 6.2831853f * round(a / 6.2831853f);
+    if (abs(a) <= hf) { return abs(length(v) - r); }
+    float2 e0 = c + r * float2(cos(mid - hf), sin(mid - hf));
+    float2 e1 = c + r * float2(cos(mid + hf), sin(mid + hf));
+    return min(length(p - e0), length(p - e1));
+}
+static float2 pe_spine(float u) {
+    int k = u < 0.5f ? 0 : 3; float t = u < 0.5f ? u * 2.0f : u * 2.0f - 1.0f; float s = 1.0f - t;
+    return s*s*s*PE_SP[k] + 3.0f*s*s*t*PE_SP[k+1] + 3.0f*s*t*t*PE_SP[k+2] + t*t*t*PE_SP[k+3];
+}
+static float pe_radius(float u) {
+    float x = u * 6.0f; int i = min(int(x), 5); float f = x - float(i);
+    float a = PE_SR[max(i - 1, 0)]; float b = PE_SR[i]; float c = PE_SR[i + 1]; float d = PE_SR[min(i + 2, 6)];
+    return 0.5f * (2.0f*b + (c-a)*f + (2.0f*a-5.0f*b+4.0f*c-d)*f*f + (-a+3.0f*b-3.0f*c+d)*f*f*f);
+}
+static float pe_limb(float2 p, float2 a, float2 b, float2 c, float3 r) {
+    float d = 10000.0f;
+    for (int i = 0; i < 12; i++) {
+        float t = float(i) / 11.0f; float s = 1.0f - t;
+        float2 q = s*s*a + 2.0f*s*t*b + t*t*c;
+        float w = t < 0.5f ? mix(r.x, r.y, t * 2.0f) : mix(r.y, r.z, t * 2.0f - 1.0f);
+        d = min(d, length(p - q) - w);
+    }
+    return d;
+}
+static float pe_seven(float2 p) {
+    float d = 10000.0f;
+    for (int i = 0; i < 64; i++) {
+        float u = float(i) / 63.0f; d = min(d, length(p - pe_spine(u)) - pe_radius(u));
+    }
+    d = min(d, pe_ell(p - float2(-112.0f,-156.0f), float2(52.0f,47.0f)));
+    d = min(d, length(p - float2(-157.0f,-142.0f)) - 15.5f);
+    d = min(d, length(p - float2(-136.7f,-143.3f)) - 15.5f);
+    d = min(d, pe_limb(p, float2(52.0f,2.0f), float2(100.0f,-2.0f), float2(142.0f,8.0f), float3(17.0f,16.0f,10.0f)));
+    d = min(d, pe_limb(p, float2(-60.0f,168.0f), float2(-74.2f,184.8f), float2(-85.9f,198.5f), float3(10.0f,13.0f,6.0f)));
+    return min(d, pe_limb(p, float2(-60.0f,168.0f), float2(-55.5f,189.6f), float2(-51.9f,207.2f), float3(10.0f,13.0f,6.0f)));
+}
+static float pe_cut(float2 q, int kind) {
+    if (kind == 0) { return pe_ell(q, float2(172.0f,210.0f)); }
+    if (kind == 7) { return pe_seven(q); }
+    if (kind == 6) {
+        float ring = abs(length(q - float2(0.0f,70.0f)) - 110.0f);
+        return min(ring, pe_arc(q, float2(150.8f,70.0f), 260.8f, 3.7694f, 0.6278f)) - 30.0f;
+    }
+    float d = pe_arc(q, float2(0.0f,-72.0f), 108.0f, 5.0737f, 2.0717f);
+    d = min(d, pe_seg(q, float2(70.3f,10.0f), float2(-128.0f,180.0f)));
+    return min(d, pe_seg(q, float2(-128.0f,180.0f), float2(132.0f,180.0f))) - 30.0f;
+}
+static float3 pe_shade(float3 col, float d, float up, float weight, float aa, float n) {
+    float inside = 1.0f - smoothstep(-aa, aa, d);
+    float3 ice = mix(pe_rgb(12.0f,52.0f,71.0f), pe_rgb(28.0f,92.0f,107.0f), n);
+    ice *= 0.74f + 0.26f * smoothstep(0.0f, 22.0f, -d);
+    float3 cut = mix(ice, pe_rgb(141.0f,175.0f,208.0f), smoothstep(-2.0f, 2.0f, up));
+    float lip = exp(-max(d, 0.0f) / 5.0f) * 0.50f * (1.0f - inside);
+    col = mix(col, pe_rgb(198.0f,216.0f,240.0f), lip * weight);
+    return mix(col, cut, inside * weight);
+}
+kernel void pe_world(device half4 *img [[buffer(0)]], constant BmCustomUni &u [[buffer(1)]], uint2 gid [[thread_position_in_grid]]) {
+    uint gx = u.x0 + gid.x; uint gy = u.y0 + gid.y;
+    if (gx >= u.w || gy >= u.h) { return; }
+    float dpx = 1080.0f / float(u.w);
+    float2 px = (float2(float(gx), float(gy)) + 0.5f) * dpx;
+    float zoom = max(u.params[2], 0.2f); float t = u.time_s;
+    float2 p = float2(u.params[0], u.params[1]) + (px - float2(540.0f, 960.0f + u.params[15])) / zoom;
+    float night = u.params[6]; float amber = u.params[9]; float aa = 0.8f / zoom;
+    float3 col;
+    if (p.y < 600.0f) {
+        float v = clamp(p.y / 600.0f, 0.0f, 1.0f);
+        float3 top = mix(pe_rgb(16.0f,26.0f,74.0f), pe_rgb(7.0f,11.0f,38.0f), night);
+        float3 low = mix(pe_rgb(98.0f,95.0f,163.0f), pe_rgb(48.0f,56.0f,115.0f), night);
+        col = mix(top, low, pow(v, 1.55f));
+        float cloud = pe_noise(float2(p.x / 310.0f + t * 0.008f, p.y / 65.0f));
+        col += (cloud - 0.5f) * 0.026f * smoothstep(0.1f, 0.8f, v);
+        float2 id = floor(p / 54.0f); float h = pe_hash(id + 19.0f);
+        if (h > 0.76f && p.y < 510.0f) {
+            float2 c = (id + 0.2f + 0.6f * float2(pe_hash(id + 5.0f), pe_hash(id + 11.0f))) * 54.0f;
+            float star = 1.0f - smoothstep(0.7f, 1.8f, length(p - c));
+            float tw = 0.82f + 0.18f * sin(t * 1.3f + h * 40.0f);
+            col += pe_rgb(210.0f,224.0f,255.0f) * star * tw * u.params[14] * (1.0f - 0.8f * v) * 0.75f;
+        }
+    } else {
+        float v = clamp((p.y - 600.0f) / 1320.0f, 0.0f, 1.0f);
+        col = mix(pe_rgb(92.0f,120.0f,170.0f), pe_rgb(130.0f,159.0f,201.0f), pow(v, 0.7f));
+        col *= mix(1.0f, 0.88f, night);
+        float persp = 0.55f + 0.45f * v;
+        float drift = pe_noise(float2((p.x - 540.0f) / (210.0f * persp), p.y / (42.0f * persp)));
+        float fine = pe_noise(p / (7.0f * persp));
+        col += (drift - 0.5f) * 0.055f + (fine - 0.5f) * 0.018f;
+        float2 id = floor(p / 13.0f); float h = pe_hash(id + 31.0f);
+        float glint = (1.0f - smoothstep(0.5f, 1.5f, length(fract(p / 13.0f) * 13.0f - 6.5f))) * step(0.985f, h);
+        col += glint * (0.10f + 0.05f * sin(t * 1.1f + h * 80.0f));
+        float2 local = (p - PE_SC[3]) / PE_SS[3];
+        float edge = 12.0f * (pe_noise(p / 18.0f) - 0.5f);
+        float fa = 1.0f - smoothstep(-16.0f, 16.0f, local.x - u.params[3] + edge);
+        float fb = smoothstep(-16.0f, 16.0f, local.x - u.params[4] + edge);
+        float fill = max(0.62f * fa, fb);
+        float patch = 1.0f - smoothstep(-10.0f, 45.0f, pe_ell(local, float2(178.0f,215.0f)));
+        col += pe_rgb(9.0f,10.0f,10.0f) * fill * patch;
+        for (int i = 0; i < 5; i++) {
+            float s = PE_SS[i]; float2 q = (p - PE_SC[i]) / s; int kind = PE_SK[i];
+            if (abs(q.x) > 240.0f || abs(q.y) > 265.0f) { continue; }
+            float weight = kind == 6 ? 1.0f - fill : (kind == 7 ? u.params[5] : 1.0f);
+            if (weight < 0.002f) { continue; }
+            float d = pe_cut(q, kind) * s;
+            float up = pe_cut(q - float2(0.0f, 15.0f / s), kind) * s;
+            float n = pe_noise(p / 58.0f) * 0.72f + pe_noise(p / 13.0f) * 0.16f;
+            if (kind == 7) {
+                float crumbs = smoothstep(0.56f, 0.75f, pe_noise(p / 8.0f)) * smoothstep(0.0f, 5.0f, d) * (1.0f - smoothstep(10.0f, 46.0f, d));
+                col += crumbs * u.params[13] * 0.14f;
+            }
+            col = pe_shade(col, d, up, weight, aa, n);
+            if (kind == 7) {
+                float w = 10000.0f;
+                for (int j = 0; j < 5; j++) { w = min(w, pe_seg(q, float2(-160.0f,-142.0f), PE_WH[j]) - 1.8f); }
+                float mark = (1.0f - smoothstep(-aa, aa, w * s)) * smoothstep(-1.0f, 1.0f, d);
+                col = mix(col, pe_rgb(12.0f,52.0f,71.0f), mark * weight * 0.55f);
+            }
+            if (kind == 0) {
+                float wd = pe_ell(q, float2(122.0f,160.0f)) * s;
+                float wu = pe_ell(q - float2(0.0f,13.0f / s), float2(122.0f,160.0f)) * s;
+                float2 rq = (q - float2(0.0f,74.0f)) * float2(1.0f,1.9f); float r = length(rq);
+                float wave = sin(r * 0.22f - u.params[8]) * exp(-r * 0.012f) * u.params[7];
+                float sheen = (1.0f - smoothstep(-160.0f, 90.0f, q.y)) * 0.55f;
+                float3 water = mix(pe_rgb(5.0f,11.0f,20.0f), pe_rgb(27.0f,49.0f,80.0f), sheen);
+                water += wave * float3(0.05f,0.09f,0.13f);
+                float streak = exp(-abs(q.x + 35.0f + 5.0f * sin(q.y * 0.12f + t)) / 7.0f) * (1.0f - smoothstep(-125.0f, 20.0f, q.y));
+                water += pe_rgb(255.0f,182.0f,92.0f) * streak * amber * 0.10f;
+                water = mix(water, pe_rgb(52.0f,122.0f,138.0f), smoothstep(-1.5f, 1.5f, wu));
+                col = mix(col, water, 1.0f - smoothstep(-aa, aa, wd));
+            }
+        }
+    }
+    float haze = exp(-abs(p.y - 594.0f) / 64.0f) * (0.65f + 0.35f * exp(-abs(p.x - 740.0f) / 420.0f));
+    col += pe_rgb(255.0f,182.0f,92.0f) * haze * amber * 0.18f;
+    float2 snow = float2(540.0f,960.0f) + (px - float2(540.0f,960.0f)) * mix(1.0f, 1.0f / zoom, 0.5f);
+    for (int i = 0; i < 3; i++) {
+        float k = float(i); float cell = 82.0f + 42.0f * k;
+        float2 q = snow + float2(-t * (7.0f + 4.0f * k), -t * (55.0f + 42.0f * k));
+        float2 id = floor(q / cell); float2 seed = id + k * 23.0f;
+        float h = pe_hash(seed + 3.0f);
+        if (h < u.params[10]) {
+            float2 c = (id + 0.15f + 0.7f * float2(pe_hash(seed + 7.0f), pe_hash(seed + 13.0f))) * cell;
+            float r = 1.3f + 0.85f * k;
+            float f = 1.0f - smoothstep(r - 0.8f, r + 0.9f, length(q - c));
+            col = mix(col, pe_rgb(237.0f,245.0f,255.0f), f * (0.50f + 0.12f * k));
+        }
+    }
+    float2 vig = (px - float2(540.0f,960.0f)) / float2(780.0f,1260.0f);
+    col *= 1.0f - u.params[12] * smoothstep(0.35f, 1.15f, dot(vig, vig));
+    float frame = floor(t * 30.0f + 0.5f);
+    float grain = pe_hash(px + float2(fract(frame * 0.618034f) * 913.0f, fract(frame * 0.414214f) * 577.0f)) - 0.5f;
+    col += grain * u.params[11];
+    float3 lin = pe_lin(col);
+    img[gy * u.stride + gx] = half4(half(lin.x), half(lin.y), half(lin.z), 1.0h);
+}
+"
+
+// ---- Palette helpers -------------------------------------------------------------------------
+priv fn n_col(r: u8, g: u8, b: u8, a: f32) -> ui.Color { ui.Color.srgb(r, g, b, a) }
+priv fn n_mixc(a: ui.Color, b: ui.Color, t: f32) -> ui.Color { bloodshot.mix_color(a, b, t) }
+priv fn n_hex(r: u8, g: u8, b: u8) -> ui.Color { ui.Color.srgb(r, g, b, 1.0) }
+
+priv fn SNOW_FAR() -> ui.Color { n_hex(92u8, 120u8, 170u8) }
+priv fn SNOW_LIP() -> ui.Color { n_hex(198u8, 216u8, 240u8) }
+priv fn SNOW_WALL() -> ui.Color { n_hex(141u8, 175u8, 208u8) }
+priv fn SNOW_SHADOW() -> ui.Color { n_hex(28u8, 49u8, 88u8) }
+priv fn WATER_C() -> ui.Color { n_hex(5u8, 11u8, 20u8) }
+priv fn CITY_C() -> ui.Color { n_hex(17u8, 26u8, 58u8) }
+priv fn CITY_FAR_C() -> ui.Color { n_hex(25u8, 36u8, 74u8) }
+priv fn GRANITE_C() -> ui.Color { n_hex(23u8, 33u8, 63u8) }
+priv fn PARAPET_C() -> ui.Color { n_hex(62u8, 80u8, 128u8) }
+priv fn AMBER_C() -> ui.Color { n_hex(255u8, 182u8, 92u8) }
+priv fn AMBER_NAME_C() -> ui.Color { n_hex(255u8, 195u8, 107u8) }
+priv fn TOWER_GLOW_C() -> ui.Color { n_hex(201u8, 138u8, 76u8) }
+priv fn TEXT_C() -> ui.Color { n_hex(241u8, 245u8, 252u8) }
+priv fn TEXT_SHADOW_C() -> ui.Color { n_hex(8u8, 17u8, 38u8) }
+priv fn SCRIM_C() -> ui.Color { n_hex(11u8, 23u8, 48u8) }
+priv fn FLAKE_C() -> ui.Color { n_hex(237u8, 245u8, 255u8) }
+priv fn SEAL_SHADE_C() -> ui.Color { n_hex(48u8, 59u8, 74u8) }
+priv fn SEAL_LIGHT_C() -> ui.Color { n_hex(132u8, 145u8, 161u8) }
+priv fn SEAL_RING_C() -> ui.Color { n_hex(191u8, 199u8, 204u8) }
+priv fn SEAL_INNER_C() -> ui.Color { n_hex(91u8, 104u8, 119u8) }
+priv fn BELLY_EDGE_C() -> ui.Color { n_hex(139u8, 150u8, 159u8) }
+priv fn BELLY_C() -> ui.Color { n_hex(208u8, 211u8, 205u8) }
+priv fn MUZZLE_C() -> ui.Color { n_hex(188u8, 195u8, 197u8) }
+priv fn MUZZLE_LIGHT_C() -> ui.Color { n_hex(217u8, 220u8, 216u8) }
+priv fn EYE_C() -> ui.Color { n_hex(7u8, 8u8, 11u8) }
+priv fn IRIS_C() -> ui.Color { n_hex(36u8, 24u8, 19u8) }
+priv fn EYE_LIGHT_C() -> ui.Color { n_hex(255u8, 226u8, 180u8) }
+priv fn EYE_PATCH_C() -> ui.Color { n_hex(168u8, 177u8, 183u8) }
+priv fn NOSE_C() -> ui.Color { n_hex(26u8, 29u8, 36u8) }
+priv fn NOSTRIL_C() -> ui.Color { n_hex(5u8, 6u8, 9u8) }
+priv fn NOSE_SHEEN_C() -> ui.Color { n_hex(89u8, 97u8, 109u8) }
+priv fn WHISKER_C() -> ui.Color { n_hex(232u8, 236u8, 236u8) }
+priv fn CLAW_C() -> ui.Color { n_hex(32u8, 36u8, 43u8) }
+priv fn MOUTH_C() -> ui.Color { n_hex(76u8, 83u8, 91u8) }
+priv fn SPLASH_C() -> ui.Color { n_hex(169u8, 197u8, 221u8) }
+priv fn BREATH_C() -> ui.Color { n_hex(221u8, 232u8, 246u8) }
+priv fn COLLAR_ARC_C() -> ui.Color { n_hex(120u8, 150u8, 180u8) }
+priv fn CLOUD_C() -> ui.Color { n_hex(220u8, 232u8, 247u8) }
+
+// ---- Easing + keyed tracks -------------------------------------------------------------------
+priv const E_L: u8 = 0u8
+priv const E_S: u8 = 1u8
+priv const E_QI: u8 = 2u8
+priv const E_QO: u8 = 3u8
+priv const E_CI: u8 = 4u8
+priv const E_CO: u8 = 5u8
+priv const E_CIO: u8 = 6u8
+priv const E_H: u8 = 7u8
+
+priv fn n_ease(e: u8, u: f32) -> f32 {
+    let x = ui.clamp01(u)
+    if e == E_S { return x * x * (3.0 - 2.0 * x) }
+    if e == E_QI { return x * x }
+    if e == E_QO { return 1.0 - (1.0 - x) * (1.0 - x) }
+    if e == E_CI { return x * x * x }
+    if e == E_CO { let y = 1.0 - x; return 1.0 - y * y * y }
+    if e == E_CIO {
+        if x < 0.5 { return 4.0 * x * x * x }
+        let y = 1.0 - x
+        return 1.0 - 4.0 * y * y * y
+    }
+    x
+}
+
+@derive(Copy)
+priv struct NK { f: f32, v: f32, e: u8 }
+
+@derive(Copy)
+priv struct NCK { f: f32, x: f32, y: f32, z: f32, e: u8 }
+
+priv fn n_lerp(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+priv fn n_clamp(x: f32, lo: f32, hi: f32) -> f32 { std.f32.min(hi, std.f32.max(lo, x)) }
+priv fn n_sstep(a: f32, b: f32, x: f32) -> f32 {
+    let t = ui.clamp01((x - a) / (b - a))
+    t * t * (3.0 - 2.0 * t)
+}
+priv fn n_fract(x: f32) -> f32 { x - std.f32.floor(x) }
+
+priv fn n_kf(k: [NK], f: f32) -> f32 {
+    if k.len == 0 { return 0.0 }
+    if f <= k[0].f { return k[0].v }
+    let last = k.len - 1u64
+    if f >= k[last].f { return k[last].v }
+    for i in 0..last {
+        let a = k[i]
+        let b = k[i + 1u64]
+        if f >= a.f && f < b.f {
+            if b.e == E_H { return a.v }
+            let u = (f - a.f) / (b.f - a.f)
+            return n_lerp(a.v, b.v, n_ease(b.e, u))
+        }
+    }
+    k[last].v
+}
+
+// ---- Motion track tables (frames; values) ----------------------------------------------------
+priv const T_BX: [NK; 19] = [
+    NK { f: 0.0, v: 790.0, e: E_L }
+    NK { f: 226.0, v: 790.0, e: E_S }
+    NK { f: 232.0, v: 700.0, e: E_QO }
+    NK { f: 237.0, v: 610.0, e: E_L }
+    NK { f: 240.0, v: 610.0, e: E_L }
+    NK { f: 248.0, v: 540.0, e: E_L }
+    NK { f: 251.0, v: 540.0, e: E_L }
+    NK { f: 258.0, v: 552.0, e: E_L }
+    NK { f: 261.0, v: 552.0, e: E_L }
+    NK { f: 270.0, v: 616.75, e: E_S }
+    NK { f: 322.0, v: 727.0, e: E_L }
+    NK { f: 336.0, v: 727.0, e: E_L }
+    NK { f: 344.0, v: 632.0, e: E_S }
+    NK { f: 369.0, v: 632.0, e: E_L }
+    NK { f: 390.0, v: 790.0, e: E_S }
+    NK { f: 481.0, v: 790.0, e: E_L }
+    NK { f: 490.0, v: 650.0, e: E_S }
+    NK { f: 533.0, v: 790.0, e: E_L }
+    NK { f: 537.0, v: 790.0, e: E_H }
+]
+priv const T_BY: [NK; 19] = [
+    NK { f: 0.0, v: 955.0, e: E_L }
+    NK { f: 226.0, v: 963.0, e: E_S }
+    NK { f: 232.0, v: 1040.0, e: E_QO }
+    NK { f: 237.0, v: 1120.0, e: E_L }
+    NK { f: 240.0, v: 1120.0, e: E_L }
+    NK { f: 248.0, v: 1235.0, e: E_L }
+    NK { f: 251.0, v: 1235.0, e: E_L }
+    NK { f: 258.0, v: 1375.0, e: E_L }
+    NK { f: 261.0, v: 1375.0, e: E_L }
+    NK { f: 270.0, v: 1410.0, e: E_S }
+    NK { f: 322.0, v: 1410.0, e: E_L }
+    NK { f: 336.0, v: 1410.0, e: E_L }
+    NK { f: 344.0, v: 1410.0, e: E_S }
+    NK { f: 369.0, v: 1410.0, e: E_L }
+    NK { f: 390.0, v: 1410.0, e: E_S }
+    NK { f: 481.0, v: 1410.0, e: E_L }
+    NK { f: 490.0, v: 1500.0, e: E_S }
+    NK { f: 533.0, v: 900.0, e: E_L }
+    NK { f: 537.0, v: 955.0, e: E_H }
+]
+priv const T_DY: [NK; 12] = [
+    NK { f: 0.0, v: 0.0, e: E_L }
+    NK { f: 42.0, v: 0.0, e: E_L }
+    NK { f: 50.0, v: -8.0, e: E_CO }
+    NK { f: 60.0, v: 3.0, e: E_S }
+    NK { f: 70.0, v: 0.0, e: E_S }
+    NK { f: 536.0, v: 0.0, e: E_L }
+    NK { f: 537.0, v: 120.0, e: E_H }
+    NK { f: 543.0, v: -8.0, e: E_CO }
+    NK { f: 551.0, v: 3.0, e: E_S }
+    NK { f: 560.0, v: 0.0, e: E_S }
+    NK { f: 660.0, v: 0.0, e: E_L }
+    NK { f: 667.0, v: -5.0, e: E_S }
+]
+priv const T_DY2: [NK; 4] = [
+    NK { f: 660.0, v: 0.0, e: E_S }
+    NK { f: 667.0, v: -5.0, e: E_S }
+    NK { f: 671.0, v: 6.0, e: E_QO }
+    NK { f: 684.0, v: 0.0, e: E_S }
+]
+priv fn n_dy(f: f32) -> f32 {
+    if f <= 560.0 { return n_kf(T_DY, f) }
+    return n_kf(T_DY2, f)
+}
+
+priv const T_SCALE: [NK; 16] = [
+    NK { f: 0.0, v: 0.95, e: E_L }
+    NK { f: 226.0, v: 0.95, e: E_L }
+    NK { f: 232.0, v: 0.92, e: E_S }
+    NK { f: 248.0, v: 0.92, e: E_L }
+    NK { f: 258.0, v: 0.94, e: E_L }
+    NK { f: 261.0, v: 0.94, e: E_L }
+    NK { f: 270.0, v: 1.05, e: E_S }
+    NK { f: 336.0, v: 1.05, e: E_L }
+    NK { f: 344.0, v: 1.0, e: E_S }
+    NK { f: 369.0, v: 1.0, e: E_L }
+    NK { f: 390.0, v: 1.05, e: E_S }
+    NK { f: 481.0, v: 1.05, e: E_L }
+    NK { f: 490.0, v: 0.90, e: E_S }
+    NK { f: 525.0, v: 0.85, e: E_L }
+    NK { f: 533.0, v: 0.40, e: E_QI }
+    NK { f: 537.0, v: 0.95, e: E_H }
+]
+priv const T_ROT: [NK; 23] = [
+    NK { f: 0.0, v: 0.0, e: E_L }
+    NK { f: 232.0, v: 0.0, e: E_L }
+    NK { f: 235.0, v: -4.0, e: E_S }
+    NK { f: 237.0, v: 4.0, e: E_S }
+    NK { f: 240.0, v: 3.0, e: E_S }
+    NK { f: 244.0, v: -5.0, e: E_S }
+    NK { f: 248.0, v: 5.0, e: E_S }
+    NK { f: 251.0, v: 3.0, e: E_S }
+    NK { f: 254.0, v: -4.0, e: E_S }
+    NK { f: 258.0, v: 4.0, e: E_S }
+    NK { f: 264.0, v: 0.0, e: E_S }
+    NK { f: 369.0, v: 0.0, e: E_L }
+    NK { f: 375.0, v: -3.0, e: E_S }
+    NK { f: 384.0, v: 4.0, e: E_S }
+    NK { f: 390.0, v: -2.5, e: E_S }
+    NK { f: 396.0, v: 1.5, e: E_S }
+    NK { f: 402.0, v: 0.0, e: E_S }
+    NK { f: 473.0, v: 0.0, e: E_L }
+    NK { f: 476.0, v: 2.0, e: E_S }
+    NK { f: 479.0, v: -2.0, e: E_S }
+    NK { f: 481.0, v: 0.0, e: E_S }
+    NK { f: 490.0, v: -146.3, e: E_S }
+    NK { f: 537.0, v: 0.0, e: E_H }
+]
+
+priv const T_BOBG: [NK; 5] = [
+    NK { f: 0.0, v: 1.0, e: E_L }
+    NK { f: 210.0, v: 1.0, e: E_L }
+    NK { f: 219.0, v: 0.0, e: E_S }
+    NK { f: 548.0, v: 0.0, e: E_L }
+    NK { f: 570.0, v: 1.0, e: E_S }
+]
+priv const T_BREATHG: [NK; 8] = [
+    NK { f: 0.0, v: 1.0, e: E_L }
+    NK { f: 219.0, v: 1.0, e: E_S }
+    NK { f: 226.0, v: 0.0, e: E_S }
+    NK { f: 322.0, v: 0.0, e: E_L }
+    NK { f: 328.0, v: 1.0, e: E_S }
+    NK { f: 369.0, v: 1.0, e: E_L }
+    NK { f: 384.0, v: 0.0, e: E_S }
+    NK { f: 548.0, v: 0.0, e: E_L }
+]
+priv const T_BREATHG2: [NK; 2] = [
+    NK { f: 548.0, v: 0.0, e: E_L }
+    NK { f: 570.0, v: 1.0, e: E_S }
+]
+priv fn n_breathg(f: f32) -> f32 {
+    if f <= 548.0 { return n_kf(T_BREATHG, f) }
+    return n_kf(T_BREATHG2, f)
+}
+// Wait: T_BREATHG's last key at 548 and the 384->548 hold is 0.0 (value at 548 also 0).
+priv const T_RIPPLE: [NK; 30] = [
+    NK { f: 0.0, v: 0.0, e: E_L }
+    NK { f: 225.0, v: 0.0, e: E_L }
+    NK { f: 228.0, v: 4.0, e: E_S }
+    NK { f: 234.0, v: 2.0, e: E_S }
+    NK { f: 237.0, v: 7.0, e: E_H }
+    NK { f: 247.0, v: 2.0, e: E_QO }
+    NK { f: 248.0, v: 7.0, e: E_H }
+    NK { f: 257.0, v: 2.0, e: E_QO }
+    NK { f: 258.0, v: 7.0, e: E_H }
+    NK { f: 268.0, v: 1.0, e: E_QO }
+    NK { f: 274.0, v: 3.0, e: E_S }
+    NK { f: 318.0, v: 3.0, e: E_L }
+    NK { f: 322.0, v: 5.0, e: E_S }
+    NK { f: 336.0, v: 0.0, e: E_QO }
+    NK { f: 342.0, v: 4.0, e: E_S }
+    NK { f: 352.0, v: 0.0, e: E_QO }
+    NK { f: 369.0, v: 0.0, e: E_L }
+    NK { f: 378.0, v: 2.0, e: E_S }
+    NK { f: 396.0, v: 0.0, e: E_S }
+    NK { f: 449.0, v: 0.0, e: E_L }
+    NK { f: 450.0, v: 6.0, e: E_H }
+    NK { f: 468.0, v: 0.0, e: E_QO }
+    NK { f: 474.0, v: 0.0, e: E_L }
+    NK { f: 481.0, v: 5.0, e: E_S }
+    NK { f: 500.0, v: 3.0, e: E_S }
+    NK { f: 525.0, v: 3.0, e: E_L }
+    NK { f: 533.0, v: 0.0, e: E_L }
+    NK { f: 668.0, v: 0.0, e: E_L }
+    NK { f: 670.0, v: 5.0, e: E_S }
+    NK { f: 690.0, v: 0.0, e: E_QO }
+]
+priv const T_SHADOWON: [NK; 5] = [
+    NK { f: 0.0, v: 0.0, e: E_L }
+    NK { f: 228.0, v: 0.0, e: E_L }
+    NK { f: 232.0, v: 1.0, e: E_L }
+    NK { f: 519.0, v: 1.0, e: E_L }
+    NK { f: 527.0, v: 0.0, e: E_L }
+]
+priv const T_TOPPLE: [NK; 5] = [
+    NK { f: 0.0, v: 0.0, e: E_L }
+    NK { f: 442.5, v: 0.0, e: E_L }
+    NK { f: 450.0, v: 1.0, e: E_QI }
+    NK { f: 473.0, v: 1.0, e: E_L }
+    NK { f: 486.0, v: 0.0, e: E_S }
+]
+priv const T_TOPON: [NK; 4] = [
+    NK { f: 0.0, v: 0.0, e: E_L }
+    NK { f: 384.0, v: 0.0, e: E_L }
+    NK { f: 402.0, v: 1.0, e: E_S }
+    NK { f: 450.0, v: 0.0, e: E_H }
+]
+priv const T_SHADOW_GATE: [NK; 4] = [
+    NK { f: 0.0, v: 0.0, e: E_L }
+    NK { f: 402.0, v: 0.0, e: E_L }
+    NK { f: 450.0, v: 1.0, e: E_L }
+    NK { f: 490.0, v: 0.0, e: E_L }
+]
+priv const T_TREMBLE: [NK; 7] = [
+    NK { f: 0.0, v: 0.0, e: E_L }
+    NK { f: 402.0, v: 0.0, e: E_S }
+    NK { f: 414.0, v: 0.30, e: E_S }
+    NK { f: 432.0, v: 0.40, e: E_L }
+    NK { f: 436.0, v: 1.0, e: E_S }
+    NK { f: 442.5, v: 1.0, e: E_L }
+    NK { f: 450.0, v: 0.0, e: E_L }
+]
+
+// Camera keys: WIDE, WIDE, BUST, CLOSE, CLOSE, WIDE, WIDE, SEVEN, SEVEN, GREET, GREET.
+priv const T_CAM: [NCK; 11] = [
+    NCK { f: 0.0, x: 540.0, y: 960.0, z: 1.0, e: E_L }
+    NCK { f: 42.0, x: 540.0, y: 960.0, z: 1.0, e: E_L }
+    NCK { f: 126.0, x: 650.0, y: 930.0, z: 1.16, e: E_S }
+    NCK { f: 156.0, x: 790.0, y: 906.0, z: 2.60, e: E_CIO }
+    NCK { f: 222.0, x: 790.0, y: 906.0, z: 2.60, e: E_L }
+    NCK { f: 252.0, x: 540.0, y: 960.0, z: 1.0, e: E_CIO }
+    NCK { f: 369.0, x: 540.0, y: 960.0, z: 1.0, e: E_L }
+    NCK { f: 408.0, x: 541.0, y: 1090.0, z: 1.10, e: E_S }
+    NCK { f: 468.0, x: 541.0, y: 1090.0, z: 1.10, e: E_L }
+    NCK { f: 516.0, x: 540.0, y: 960.0, z: 1.0, e: E_S }
+    NCK { f: 779.0, x: 540.0, y: 960.0, z: 1.0, e: E_L }
+]
+@derive(Copy)
+priv struct NCam { x: f32, y: f32, z: f32 }
+
+priv fn n_cam(f: f32) -> NCam {
+    if f <= T_CAM[0].f { return NCam { x: T_CAM[0].x, y: T_CAM[0].y, z: T_CAM[0].z } }
+    let last = T_CAM.len - 1u64
+    if f >= T_CAM[last].f { return NCam { x: T_CAM[last].x, y: T_CAM[last].y, z: T_CAM[last].z } }
+    for i in 0..last {
+        let a = T_CAM[i]
+        let b = T_CAM[i + 1u64]
+        if f >= a.f && f < b.f {
+            if (a.z - b.z).abs() < 0.000001 {
+                // hold (no sideways swim; keys with equal zoom also share the centre)
+                if a.z == 1.0 && b.z == 1.0 && (a.x != b.x || a.y != b.y) {
+                    let u = n_ease(b.e, (f - a.f) / (b.f - a.f))
+                    return NCam { x: n_lerp(a.x, b.x, u), y: n_lerp(a.y, b.y, u), z: a.z }
+                }
+                return NCam { x: a.x, y: a.y, z: a.z }
+            }
+            let u = n_ease(b.e, (f - a.f) / (b.f - a.f))
+            let z = a.z * std.f32.pow(b.z / a.z, u)
+            let k = (1.0 - a.z / z) / (1.0 - a.z / b.z)
+            return NCam { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: z }
+        }
+    }
+    NCam { x: T_CAM[last].x, y: T_CAM[last].y, z: T_CAM[last].z }
+}
+
+priv const HOP_H: [f32; 12] = [0.0, -6.0, -11.0, -14.0, -13.0, -10.0, -5.0, 0.0, -2.0, -3.0, -2.0, 0.0]
+priv fn n_scene_hop(n: u64) -> f32 {
+    if n >= 449u64 && n <= 460u64 { return HOP_H[n - 449u64] }
+    0.0
+}
+
+// ---- Seal poses ------------------------------------------------------------------------------
+priv const P_PEEK: u8 = 0u8
+priv const P_FRONT: u8 = 1u8
+priv const P_THREEQ: u8 = 2u8
+priv const P_SWIM: u8 = 3u8
+priv const P_HEAVE: u8 = 4u8
+priv const P_HSTRETCH: u8 = 5u8
+priv const P_HBUNCH: u8 = 6u8
+priv const P_ROLL: u8 = 7u8
+priv const P_ONBACK: u8 = 8u8
+priv const P_LOOK: u8 = 9u8
+priv const P_SEVEN: u8 = 10u8
+priv const P_FLAT: u8 = 11u8
+priv const P_LIFT: u8 = 12u8
+priv const P_SLIDE: u8 = 13u8
+priv const P_DIVE: u8 = 14u8
+
+@derive(Copy)
+priv struct NPose {
+    p: [f32; 14]
+    r: [f32; 7]
+    hx: f32
+    hy: f32
+    hs: f32
+    hyaw: f32
+    hpitch: f32
+    fl: [f32; 6]
+    fr: [f32; 6]
+    roll: f32
+    tail_len: f32
+    spread: f32
+    fflag: bool
+}
+
+priv fn n_slot_x(f: f32) -> f32 {
+    n_kf([
+        NK { f: 270.0, v: -165.0, e: E_L }
+        NK { f: 297.0, v: 165.0, e: E_S }
+        NK { f: 301.0, v: 165.0, e: E_L }
+        NK { f: 322.0, v: -60.0, e: E_S }
+    ], f)
+}
+priv fn n_roll_formula(f: f32) -> f32 { 180.0 + 0.666 * (n_slot_x(f) + 60.0) }
+
+priv fn n_pose_seven() -> NPose {
+    NPose {
+        p: [-60.0, 168.0, -35.0, 70.0, 40.0, -10.0, 84.0, -72.0, 128.0, -134.0, 85.0, -160.0, -108.0, -157.0]
+        r: [20.0, 44.0, 54.0, 52.0, 44.0, 44.0, 42.0]
+        hx: -112.0, hy: -156.0, hs: 0.62, hyaw: -42.0, hpitch: 4.0
+        fl: [-14.0, -6.0, -20.0, 30.0, -10.0, 58.0]
+        fr: [52.0, 2.0, 100.0, -2.0, 142.0, 8.0]
+        roll: 125.0, tail_len: 40.0, spread: 26.0
+        fflag: false
+    }
+}
+
+priv fn n_get_pose(id: u8, f: f32) -> NPose {
+    if id == P_PEEK {
+        return NPose {
+            p: [0.0, 232.0, 0.0, 202.0, 0.0, 167.0, 0.0, 132.0, 0.0, 97.0, 0.0, 62.0, 0.0, 22.0]
+            r: [70.0, 92.0, 96.0, 94.0, 88.0, 80.0, 70.0]
+            hx: 0.0, hy: -30.0, hs: 1.0, hyaw: 0.0, hpitch: -12.0
+            fl: [-74.0, 150.0, -96.0, 176.0, -92.0, 204.0]
+            fr: [74.0, 150.0, 96.0, 176.0, 92.0, 204.0]
+            roll: 180.0, tail_len: 0.0, spread: 20.0, fflag: false
+        }
+    }
+    if id == P_FRONT {
+        return NPose {
+            p: [0.0, 170.0, 0.0, 140.0, 0.0, 105.0, 0.0, 70.0, 0.0, 35.0, 0.0, 0.0, 0.0, -40.0]
+            r: [70.0, 92.0, 96.0, 94.0, 88.0, 80.0, 70.0]
+            hx: 0.0, hy: -92.0, hs: 1.0, hyaw: 0.0, hpitch: 0.0
+            fl: [-74.0, 88.0, -96.0, 114.0, -92.0, 142.0]
+            fr: [74.0, 88.0, 96.0, 114.0, 92.0, 142.0]
+            roll: 180.0, tail_len: 0.0, spread: 20.0, fflag: false
+        }
+    }
+    if id == P_THREEQ {
+        return NPose {
+            p: [-10.0, 170.0, -9.0, 140.0, -7.0, 105.0, -4.0, 70.0, 0.0, 35.0, 4.0, 0.0, 8.0, -40.0]
+            r: [70.0, 92.0, 96.0, 94.0, 88.0, 80.0, 70.0]
+            hx: 10.0, hy: -92.0, hs: 1.0, hyaw: 32.0, hpitch: 2.0
+            fl: [-74.0, 88.0, -96.0, 114.0, -92.0, 142.0]
+            fr: [74.0, 88.0, 96.0, 114.0, 92.0, 142.0]
+            roll: 164.0, tail_len: 0.0, spread: 20.0, fflag: false
+        }
+    }
+    if id == P_SWIM {
+        return NPose {
+            p: [0.0, 176.0, 0.0, 146.0, 0.0, 111.0, 0.0, 76.0, 0.0, 41.0, 0.0, 6.0, 0.0, -32.0]
+            r: [70.0, 94.0, 98.0, 96.0, 88.0, 78.0, 68.0]
+            hx: 0.0, hy: -84.0, hs: 1.0, hyaw: 0.0, hpitch: 6.0
+            fl: [-74.0, 94.0, -96.0, 120.0, -92.0, 148.0]
+            fr: [74.0, 94.0, 96.0, 120.0, 92.0, 148.0]
+            roll: 180.0, tail_len: 0.0, spread: 20.0, fflag: false
+        }
+    }
+    if id == P_HEAVE {
+        return NPose {
+            p: [74.0, -74.0, 64.0, -60.0, 50.0, -46.0, 30.0, -28.0, 10.0, -12.0, -10.0, 2.0, -26.0, 10.0]
+            r: [60.0, 66.0, 72.0, 74.0, 70.0, 62.0, 52.0]
+            hx: -38.0, hy: -44.0, hs: 0.84, hyaw: -18.0, hpitch: 8.0
+            fl: [-76.0, 18.0, -104.0, 30.0, -116.0, 54.0]
+            fr: [12.0, 42.0, 28.0, 64.0, 26.0, 86.0]
+            roll: 60.0, tail_len: 0.0, spread: 20.0, fflag: true
+        }
+    }
+    if id == P_HSTRETCH {
+        return NPose {
+            p: [88.0, -96.0, 70.0, -72.0, 48.0, -48.0, 24.0, -26.0, 4.0, -8.0, -16.0, 4.0, -34.0, 10.0]
+            r: [22.0, 46.0, 64.0, 72.0, 70.0, 62.0, 52.0]
+            hx: -44.0, hy: -36.0, hs: 0.80, hyaw: -14.0, hpitch: 6.0
+            fl: [-78.0, 20.0, -100.0, 36.0, -112.0, 54.0]
+            fr: [4.0, 40.0, 18.0, 60.0, 22.0, 80.0]
+            roll: 40.0, tail_len: 46.0, spread: 24.0, fflag: true
+        }
+    }
+    if id == P_HBUNCH {
+        return NPose {
+            p: [62.0, -78.0, 56.0, -66.0, 44.0, -54.0, 24.0, -40.0, 4.0, -24.0, -10.0, -8.0, -24.0, 4.0]
+            r: [24.0, 54.0, 76.0, 84.0, 80.0, 68.0, 54.0]
+            hx: -34.0, hy: -52.0, hs: 0.80, hyaw: -10.0, hpitch: -3.0
+            fl: [-74.0, 18.0, -90.0, 40.0, -92.0, 62.0]
+            fr: [24.0, 36.0, 38.0, 52.0, 36.0, 74.0]
+            roll: 40.0, tail_len: 38.0, spread: 30.0, fflag: true
+        }
+    }
+    if id == P_ROLL || id == P_ONBACK {
+        let rl = if id == P_ROLL { n_roll_formula(f) } else { 180.0 }
+        let yw = if id == P_ROLL { rl - 180.0 } else { 0.0 }
+        let fl: [f32; 6] = if id == P_ROLL { [-62.0, -46.0, -80.0, -14.0, -70.0, 22.0] } else { [-50.0, -40.0, -82.0, -66.0, -64.0, -98.0] }
+        let fr: [f32; 6] = if id == P_ROLL { [62.0, -46.0, 80.0, -14.0, 70.0, 22.0] } else { [50.0, -40.0, 82.0, -66.0, 64.0, -98.0] }
+        return NPose {
+            p: [0.0, 150.0, 0.0, 105.0, 0.0, 55.0, 0.0, 5.0, 0.0, -45.0, 0.0, -85.0, 0.0, -120.0]
+            r: [26.0, 58.0, 80.0, 86.0, 80.0, 66.0, 54.0]
+            hx: 0.0, hy: -140.0, hs: 0.74, hyaw: yw, hpitch: if id == P_ONBACK { 4.0 } else { 0.0 }
+            fl: fl
+            fr: fr
+            roll: rl, tail_len: 52.0, spread: if id == P_ONBACK { 34.0 } else { 22.0 }
+            fflag: id == P_ONBACK
+        }
+    }
+    if id == P_LOOK {
+        return NPose {
+            p: [50.0, 176.0, 30.0, 150.0, 4.0, 118.0, -4.0, 76.0, -4.0, 36.0, 0.0, -2.0, 2.0, -36.0]
+            r: [26.0, 60.0, 84.0, 88.0, 78.0, 66.0, 56.0]
+            hx: 4.0, hy: -76.0, hs: 0.84, hyaw: 0.0, hpitch: 0.0
+            fl: [-70.0, 60.0, -96.0, 92.0, -92.0, 124.0]
+            fr: [62.0, 60.0, 88.0, 92.0, 84.0, 124.0]
+            roll: 160.0, tail_len: 46.0, spread: 28.0, fflag: true
+        }
+    }
+    if id == P_SEVEN { return n_pose_seven() }
+    if id == P_FLAT {
+        let s = n_pose_seven()
+        return NPose {
+            r: [20.8, 45.76, 56.16, 54.08, 45.76, 45.76, 43.68]
+            ..s
+        }
+    }
+    if id == P_LIFT {
+        let s = n_pose_seven()
+        return NPose {
+            p: [-60.0, 168.0, -35.0, 70.0, 40.0, -10.0, 84.0, -72.0, 128.0, -134.0, 72.0, -150.0, -86.0, -132.0]
+            hx: -94.0, hy: -128.0, hs: 0.68, hyaw: -24.0, hpitch: 12.0
+            fl: [-18.0, -2.0, -52.0, 22.0, -72.0, 48.0]
+            ..s
+        }
+    }
+    if id == P_SLIDE || id == P_DIVE {
+        let k: f32 = if id == P_DIVE { 0.92 } else { 1.0 }
+        return NPose {
+            p: [0.0, 150.0, 0.0, 105.0, 0.0, 55.0, 0.0, 5.0, 0.0, -45.0, 0.0, -85.0, 0.0, -120.0]
+            r: [22.0 * k, 46.0 * k, 62.0 * k, 68.0 * k, 62.0 * k, 52.0 * k, 44.0 * k]
+            hx: 0.0, hy: -132.0, hs: 0.66, hyaw: -180.0, hpitch: 0.0
+            fl: [-50.0, -20.0, -78.0, 20.0, -80.0, 62.0]
+            fr: [50.0, -20.0, 78.0, 20.0, 80.0, 62.0]
+            roll: 0.0, tail_len: if id == P_DIVE { 64.0 } else { 58.0 }, spread: if id == P_DIVE { 8.0 } else { 14.0 }
+            fflag: false
+        }
+    }
+    n_pose_seven()
+}
+
+priv fn n_pose_blend(a: NPose, b: NPose, t: f32) -> NPose {
+    let u = ui.clamp01(t)
+    let p: [f32; 14] = [0.0; 14]
+    for i in 0..14u64 { p[i] = n_lerp(a.p[i], b.p[i], u) }
+    let r: [f32; 7] = [0.0; 7]
+    for i in 0..7u64 { r[i] = n_lerp(a.r[i], b.r[i], u) }
+    let fl: [f32; 6] = [0.0; 6]
+    let fr: [f32; 6] = [0.0; 6]
+    for i in 0..6u64 {
+        fl[i] = n_lerp(a.fl[i], b.fl[i], u)
+        fr[i] = n_lerp(a.fr[i], b.fr[i], u)
+    }
+    NPose {
+        p: p
+        r: r
+        hx: n_lerp(a.hx, b.hx, u)
+        hy: n_lerp(a.hy, b.hy, u)
+        hs: n_lerp(a.hs, b.hs, u)
+        hyaw: n_lerp(a.hyaw, b.hyaw, u)
+        hpitch: n_lerp(a.hpitch, b.hpitch, u)
+        fl: fl
+        fr: fr
+        roll: n_lerp(a.roll, b.roll, u)
+        tail_len: n_lerp(a.tail_len, b.tail_len, u)
+        spread: n_lerp(a.spread, b.spread, u)
+        fflag: if u >= 0.5 { b.fflag } else { a.fflag }
+    }
+}
+
+@derive(Copy)
+priv struct NPK { f: f32, id: u8, e: u8 }
+
+priv const T_POSE: [NPK; 36] = [
+    NPK { f: 0.0, id: P_PEEK, e: E_L }
+    NPK { f: 42.0, id: P_PEEK, e: E_L }
+    NPK { f: 54.0, id: P_FRONT, e: E_CO }
+    NPK { f: 216.0, id: P_FRONT, e: E_L }
+    NPK { f: 222.0, id: P_THREEQ, e: E_S }
+    NPK { f: 226.0, id: P_SWIM, e: E_S }
+    NPK { f: 232.0, id: P_HEAVE, e: E_CO }
+    NPK { f: 235.0, id: P_HSTRETCH, e: E_S }
+    NPK { f: 237.0, id: P_HBUNCH, e: E_QI }
+    NPK { f: 240.0, id: P_HBUNCH, e: E_L }
+    NPK { f: 244.0, id: P_HSTRETCH, e: E_QO }
+    NPK { f: 248.0, id: P_HBUNCH, e: E_QI }
+    NPK { f: 251.0, id: P_HBUNCH, e: E_L }
+    NPK { f: 254.0, id: P_HSTRETCH, e: E_QO }
+    NPK { f: 258.0, id: P_HBUNCH, e: E_QI }
+    NPK { f: 261.0, id: P_HBUNCH, e: E_L }
+    NPK { f: 270.0, id: P_ROLL, e: E_S }
+    NPK { f: 315.0, id: P_ROLL, e: E_L }
+    NPK { f: 322.0, id: P_ONBACK, e: E_S }
+    NPK { f: 336.0, id: P_ONBACK, e: E_L }
+    NPK { f: 344.0, id: P_LOOK, e: E_S }
+    NPK { f: 369.0, id: P_LOOK, e: E_L }
+    NPK { f: 402.0, id: P_SEVEN, e: E_S }
+    NPK { f: 442.5, id: P_SEVEN, e: E_L }
+    NPK { f: 450.0, id: P_FLAT, e: E_QI }
+    NPK { f: 473.0, id: P_FLAT, e: E_L }
+    NPK { f: 479.0, id: P_LIFT, e: E_CO }
+    NPK { f: 481.0, id: P_LIFT, e: E_L }
+    NPK { f: 490.0, id: P_SLIDE, e: E_S }
+    NPK { f: 519.0, id: P_SLIDE, e: E_L }
+    NPK { f: 525.0, id: P_DIVE, e: E_S }
+    NPK { f: 536.0, id: P_DIVE, e: E_L }
+    NPK { f: 537.0, id: P_PEEK, e: E_H }
+    NPK { f: 540.0, id: P_PEEK, e: E_L }
+    NPK { f: 548.0, id: P_FRONT, e: E_CO }
+    NPK { f: 779.0, id: P_FRONT, e: E_L }
+]
+// Staged look->seven pose_mix: 0 @369, .55 @384 CIO, hold @387, .94 @398 CIO, 1 @402 QO.
+priv const T_STAGED: [NK; 5] = [
+    NK { f: 369.0, v: 0.0, e: E_L }
+    NK { f: 384.0, v: 0.55, e: E_CIO }
+    NK { f: 387.0, v: 0.55, e: E_L }
+    NK { f: 398.0, v: 0.94, e: E_CIO }
+    NK { f: 402.0, v: 1.0, e: E_QO }
+]
+
+priv fn n_pose_pair(f: f32) -> (u8, u8, f32) {
+    if f <= T_POSE[0].f { return (T_POSE[0].id, T_POSE[0].id, 0.0) }
+    let last = T_POSE.len - 1u64
+    if f >= T_POSE[last].f { return (T_POSE[last].id, T_POSE[last].id, 0.0) }
+    for i in 0..last {
+        let a = T_POSE[i]
+        let b = T_POSE[i + 1u64]
+        if f >= a.f && f < b.f {
+            if a.id == b.id { return (a.id, a.id, 0.0) }
+            if a.id == P_LOOK && b.id == P_SEVEN { return (a.id, b.id, n_kf(T_STAGED, f)) }
+            let u = (f - a.f) / (b.f - a.f)
+            return (a.id, b.id, n_ease(b.e, u))
+        }
+    }
+    (T_POSE[last].id, T_POSE[last].id, 0.0)
+}
+
+// roll / yaw explicit tracks (frame-exact), BLEND elsewhere.
+priv const T_ROLL_EX: [NK; 3] = [
+    NK { f: 258.0, v: 40.0, e: E_L }
+    NK { f: 261.0, v: 40.0, e: E_L }
+    NK { f: 270.0, v: 110.1, e: E_S }
+]
+priv const T_YAW_EX1: [NK; 3] = [
+    NK { f: 258.0, v: -10.0, e: E_L }
+    NK { f: 261.0, v: -10.0, e: E_L }
+    NK { f: 270.0, v: -69.9, e: E_S }
+]
+
+// ---- Slide path (S1 + S2, 64 segments per cubic, arc-length) ---------------------------------
+priv fn n_cub(px: [f32; 4], py: [f32; 4], t: f32) -> (f32, f32) {
+    let s = 1.0 - t
+    let b0 = s * s * s
+    let b1 = 3.0 * s * s * t
+    let b2 = 3.0 * s * t * t
+    let b3 = t * t * t
+    (b0 * px[0] + b1 * px[1] + b2 * px[2] + b3 * px[3], b0 * py[0] + b1 * py[1] + b2 * py[2] + b3 * py[3])
+}
+priv fn n_cub_d(px: [f32; 4], py: [f32; 4], t: f32) -> (f32, f32) {
+    let s = 1.0 - t
+    let d0 = 3.0 * s * s
+    let d1 = 6.0 * s * t
+    let d2 = 3.0 * t * t
+    (d0 * (px[1] - px[0]) + d1 * (px[2] - px[1]) + d2 * (px[3] - px[2]),
+     d0 * (py[1] - py[0]) + d1 * (py[2] - py[1]) + d2 * (py[3] - py[2]))
+}
+priv const S1X: [f32; 4] = [650.0, 590.0, 532.0, 532.0]
+priv const S1Y: [f32; 4] = [1500.0, 1590.0, 1450.0, 1240.0]
+priv const S2X: [f32; 4] = [532.0, 532.0, 610.0, 690.0]
+priv const S2Y: [f32; 4] = [1240.0, 1090.0, 1050.0, 1000.0]
+priv const LINE_LEN: f32 = 141.42136
+
+priv fn n_slide_len() -> f32 {
+    let total = 0.0
+    let ax = S1X[0]
+    let ay = S1Y[0]
+    for i in 1..=64u64 {
+        let t = i.to_f32() / 64.0
+        let (bx, by) = n_cub(S1X, S1Y, t)
+        total += std.f32.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay))
+        ax = bx
+        ay = by
+    }
+    let cx = S2X[0]
+    let cy = S2Y[0]
+    for i in 1..=64u64 {
+        let t = i.to_f32() / 64.0
+        let (bx, by) = n_cub(S2X, S2Y, t)
+        total += std.f32.sqrt((bx - cx) * (bx - cx) + (by - cy) * (by - cy))
+        cx = bx
+        cy = by
+    }
+    total
+}
+
+// Slide position + rotation at arc distance d (px). Returns (x, y, rot_deg).
+priv fn n_slide_point(d: f32) -> (f32, f32, f32) {
+    let l12 = n_slide_len()
+    if d >= l12 {
+        let fr = ui.clamp01((d - l12) / LINE_LEN)
+        let rot = n_lerp(58.0, 45.0, n_sstep(0.0, 1.0, fr))
+        return (690.0 + 100.0 * fr, 1000.0 - 100.0 * fr, rot)
+    }
+    let acc = 0.0
+    for i in 0..128u64 {
+        let first = i < 64u64
+        let j = if first { i } else { i - 64u64 }
+        let t0 = j.to_f32() / 64.0
+        let t1 = (j + 1u64).to_f32() / 64.0
+        let (ax, ay) = if first { n_cub(S1X, S1Y, t0) } else { n_cub(S2X, S2Y, t0) }
+        let (bx, by) = if first { n_cub(S1X, S1Y, t1) } else { n_cub(S2X, S2Y, t1) }
+        let seg = std.f32.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay))
+        if d <= acc + seg || i == 127u64 {
+            let fr = if seg > 0.00001 { ui.clamp01((d - acc) / seg) } else { 0.0 }
+            let t = n_lerp(t0, t1, fr)
+            let (px, py) = if first { n_cub(S1X, S1Y, t) } else { n_cub(S2X, S2Y, t) }
+            let (dx, dy) = if first { n_cub_d(S1X, S1Y, t) } else { n_cub_d(S2X, S2Y, t) }
+            let ang = std.f32.atan2(dy, dx) * 180.0 / PI
+            if ang < 0.0 { ang += 360.0 }
+            return (px, py, ang - 270.0)
+        }
+        acc += seg
+    }
+    (790.0, 900.0, 45.0)
+}
+
+priv fn n_slide_d(f: f32) -> f32 {
+    let l12 = n_slide_len()
+    if f <= 525.0 {
+        let u = ui.clamp01((f - 490.0) / 35.0)
+        return (l12 - 60.0) * std.f32.pow(u, 1.35)
+    }
+    (l12 - 60.0) + (60.0 + LINE_LEN) * (f - 525.0) / 8.0
+}
+
+// ---- Seal state for frame n ----------------------------------------------------------------
+@derive(Copy)
+priv struct NSeal {
+    pose: NPose
+    ffrom: u8
+    fto: u8
+    mix: f32
+    fflag: bool
+    x: f32
+    y: f32
+    scale: f32
+    rot: f32
+    hop_z: f32
+    roll: f32
+    yaw: f32
+    pitch: f32
+    topple: f32
+    top_on: f32
+    ripple_amp: f32
+    ripple_phase: f32
+    breath_g: f32
+    tremble: f32
+    trem_phase: f32
+    clip: u8
+    collar: f32
+    shadow_on: f32
+    seal_on: bool
+    dy: f32
+}
+
+priv const T_COLLAR: [NK; 5] = [
+    NK { f: 0.0, v: 1.0, e: E_L }
+    NK { f: 232.0, v: 1.0, e: E_L }
+    NK { f: 235.0, v: 0.0, e: E_L }
+    NK { f: 538.0, v: 0.0, e: E_L }
+    NK { f: 545.0, v: 1.0, e: E_S }
+]
+
+priv fn n_clip_mode(n: u64) -> u8 {
+    if n < 228u64 { return 1u8 }
+    if n < 512u64 { return 0u8 }
+    if n < 537u64 { return 2u8 }
+    1u8
+}
+
+priv fn n_blend_roll(f: f32, from_id: u8, to_id: u8, mix: f32) -> f32 {
+    if from_id == to_id { return n_get_pose(from_id, f).roll }
+    let a = n_get_pose(from_id, f)
+    let b = n_get_pose(to_id, f)
+    n_lerp(a.roll, b.roll, mix)
+}
+priv fn n_blend_yaw(f: f32, from_id: u8, to_id: u8, mix: f32) -> f32 {
+    if from_id == to_id { return n_get_pose(from_id, f).hyaw }
+    let a = n_get_pose(from_id, f)
+    let b = n_get_pose(to_id, f)
+    n_lerp(a.hyaw, b.hyaw, mix)
+}
+
+priv fn n_roll_at(f: f32, from_id: u8, to_id: u8, mix: f32) -> f32 {
+    if f < 258.0 { return n_blend_roll(f, from_id, to_id, mix) }
+    if f < 270.0 { return n_kf(T_ROLL_EX, f) }
+    if f <= 322.0 { return n_roll_formula(f) }
+    if f < 336.0 { return 180.0 }
+    if f < 344.0 { return 180.0 + (160.0 - 180.0) * n_sstep(0.0, 1.0, (f - 336.0) / 8.0) }
+    n_blend_roll(f, from_id, to_id, mix)
+}
+
+priv fn n_yaw_at(f: f32, from_id: u8, to_id: u8, mix: f32) -> f32 {
+    if f < 215.0 { return 0.0 }
+    if f < 222.0 { return 32.0 * n_sstep(0.0, 1.0, (f - 215.0) / 7.0) }
+    if f < 226.0 { return 32.0 * (1.0 - n_sstep(0.0, 1.0, (f - 222.0) / 4.0)) }
+    if f < 227.0 { return 0.0 }
+    if f < 258.0 { return n_blend_yaw(f, from_id, to_id, mix) }
+    if f < 270.0 { return n_kf(T_YAW_EX1, f) }
+    if f <= 322.0 { return n_roll_formula(f) - 180.0 }
+    if f < 336.0 { return 0.0 }
+    if f < 344.0 { return 38.0 * n_sstep(0.0, 1.0, (f - 336.0) / 8.0) }
+    if f < 349.0 { return 38.0 }
+    if f < 352.0 { return 38.0 * (1.0 - n_sstep(0.0, 1.0, (f - 349.0) / 3.0)) }
+    if f < 357.0 { return 0.0 }
+    if f < 360.0 { return 38.0 * n_sstep(0.0, 1.0, (f - 357.0) / 3.0) }
+    if f < 369.0 { return 38.0 }
+    if f < 402.0 { return 38.0 + (-42.0 - 38.0) * n_sstep(0.0, 1.0, (f - 369.0) / 33.0) }
+    if f < 537.0 { return n_blend_yaw(f, from_id, to_id, mix) }
+    0.0
+}
+
+priv fn n_seal_base(f: f32) -> (f32, f32) {
+    if f >= 270.0 && f < 322.0 { return (790.0 + 1.05 * n_slot_x(f), 1410.0) }
+    if f >= 490.0 && f <= 533.0 {
+        let (px, py, _) = n_slide_point(n_slide_d(f))
+        return (px, py)
+    }
+    (n_kf(T_BX, f), n_kf(T_BY, f))
+}
+
+priv fn n_seal_rot(f: f32) -> f32 {
+    if f >= 490.0 && f <= 533.0 {
+        let (_, _, rt) = n_slide_point(n_slide_d(f))
+        return rt
+    }
+    if f >= 535.0 { return n_kf(T_ROT, f) }
+    n_kf(T_ROT, f)
+}
+
+priv fn n_hop_z(f: f32) -> f32 {
+    if f > 232.0 && f < 237.0 { let u = (f - 232.0) / 5.0; return 20.0 * 4.0 * u * (1.0 - u) }
+    if f > 240.0 && f < 248.0 { let u = (f - 240.0) / 8.0; return 34.0 * 4.0 * u * (1.0 - u) }
+    if f > 251.0 && f < 258.0 { let u = (f - 251.0) / 7.0; return 28.0 * 4.0 * u * (1.0 - u) }
+    0.0
+}
+
+priv fn n_seal_state(n: u64, t: f32) -> NSeal {
+    let f = n.to_f32()
+    let (fid, tid, mix) = n_pose_pair(f)
+    let pa = n_get_pose(fid, f)
+    let pb = n_get_pose(tid, f)
+    let bl = n_pose_blend(pa, pb, mix)
+    let (bx, by) = n_seal_base(f)
+    let bob = -4.0 * n_kf(T_BOBG, f) * std.f32.sin(TAU * t / 2.5)
+    let dyv = n_dy(f)
+    NSeal {
+        pose: bl
+        ffrom: fid
+        fto: tid
+        mix: mix
+        fflag: bl.fflag
+        x: bx
+        y: by + dyv + bob
+        scale: n_kf(T_SCALE, f)
+        rot: n_seal_rot(f)
+        hop_z: n_hop_z(f)
+        roll: n_roll_at(f, fid, tid, mix)
+        yaw: n_yaw_at(f, fid, tid, mix)
+        pitch: bl.hpitch
+        topple: n_kf(T_TOPPLE, f)
+        top_on: n_kf(T_TOPON, f)
+        ripple_amp: n_kf(T_RIPPLE, f)
+        ripple_phase: 18.85 * t
+        breath_g: n_breathg(f)
+        tremble: n_kf(T_TREMBLE, f)
+        trem_phase: 37.70 * t
+        clip: n_clip_mode(n)
+        collar: n_kf(T_COLLAR, f)
+        shadow_on: n_kf(T_SHADOWON, f)
+        seal_on: !(n >= 533u64 && n < 537u64)
+        dy: dyv
+    }
+}
+
+priv fn n_seal_radii(se: NSeal, i: u64) -> f32 {
+    let v = se.pose.r[i]
+    if i >= 1u64 && i <= 5u64 {
+        v += se.ripple_amp * std.f32.sin(TAU * i.to_f32() / 6.0 - se.ripple_phase)
+    }
+    v
+}
+
+priv const N_NAME_MIN_X: f32 = 150.7124
+priv const N_NAME_MAX_X: f32 = 920.5573
+
+
+// Name glyph ink points: 900 points evenly sampled (Halton rejection) inside the Marck Script 176 pt line (baseline 250, centred), sorted by x; world coords.
+priv const NAME_PTS: [f32; 1800] = [
+    150.71, 250.20, 153.54, 247.73, 154.95, 248.55, 155.04, 254.30, 156.45, 256.77, 157.49, 240.34, 
+    158.62, 229.87, 159.18, 241.98, 159.46, 234.59, 160.12, 260.06, 160.31, 252.46, 160.88, 245.27, 
+    161.72, 239.31, 161.82, 261.08, 162.00, 225.55, 162.85, 231.30, 163.51, 256.97, 163.70, 251.84, 
+    164.26, 242.80, 164.83, 224.73, 165.39, 252.66, 166.24, 246.71, 166.52, 234.79, 166.90, 261.90, 
+    167.74, 255.95, 168.78, 228.02, 170.47, 229.66, 171.98, 259.23, 173.01, 226.37, 174.90, 181.40, 
+    175.18, 187.97, 175.56, 223.70, 175.93, 256.36, 176.03, 179.14, 178.38, 219.19, 178.57, 184.89, 
+    178.75, 254.92, 179.70, 174.41, 180.26, 186.53, 180.82, 194.75, 181.39, 176.67, 181.95, 167.64, 
+    182.52, 179.75, 183.65, 189.61, 184.78, 171.74, 185.06, 193.10, 185.15, 198.85, 185.34, 162.71, 
+    186.09, 258.82, 186.28, 253.07, 186.47, 175.03, 187.32, 169.07, 188.16, 161.89, 188.54, 203.78, 
+    188.82, 250.40, 188.92, 258.00, 189.67, 206.25, 189.86, 172.57, 191.36, 253.89, 191.55, 174.21, 
+    192.87, 255.74, 193.06, 248.14, 193.25, 165.79, 194.75, 246.50, 194.94, 166.82, 195.32, 208.71, 
+    195.60, 245.68, 196.07, 159.42, 198.33, 164.35, 198.99, 247.94, 199.46, 165.58, 200.87, 167.23, 
+    200.96, 246.91, 201.15, 155.31, 202.00, 159.22, 204.35, 236.44, 204.54, 158.40, 204.91, 244.65, 
+    205.39, 152.44, 206.80, 163.32, 206.89, 233.77, 207.64, 162.50, 207.74, 239.52, 209.43, 229.25, 
+    209.62, 157.57, 210.56, 224.94, 210.75, 153.47, 211.13, 238.90, 211.41, 218.98, 212.16, 154.29, 
+    212.25, 233.97, 213.38, 216.11, 213.95, 222.47, 215.08, 212.00, 215.64, 224.11, 215.83, 157.78, 
+    215.92, 206.04, 216.77, 214.46, 217.05, 225.76, 218.09, 151.00, 218.18, 198.65, 219.03, 216.72, 
+    220.16, 209.33, 220.91, 149.56, 221.48, 146.07, 221.85, 200.29, 222.04, 194.54, 222.61, 191.67, 
+    223.17, 155.73, 223.45, 185.71, 223.55, 215.49, 224.11, 206.45, 224.30, 184.07, 224.86, 152.23, 
+    224.96, 200.50, 225.71, 151.41, 225.99, 189.20, 226.93, 205.02, 227.50, 203.99, 227.69, 196.39, 
+    227.97, 178.32, 229.10, 192.49, 229.38, 182.42, 229.76, 218.16, 229.95, 144.02, 230.23, 170.92, 
+    230.89, 213.23, 231.45, 225.35, 231.64, 147.31, 231.73, 212.41, 232.20, 176.06, 232.58, 230.28, 
+    233.15, 228.63, 233.33, 148.95, 233.90, 167.02, 233.99, 222.68, 234.27, 208.92, 234.46, 180.99, 
+    234.75, 173.59, 235.03, 144.84, 235.12, 214.67, 235.97, 235.20, 236.25, 237.46, 236.53, 226.17, 
+    236.72, 153.88, 237.10, 208.10, 237.29, 171.95, 237.66, 230.48, 238.23, 242.60, 238.51, 224.53, 
+    238.79, 210.77, 239.26, 143.20, 239.36, 221.03, 239.92, 240.96, 240.11, 161.27, 240.49, 203.17, 
+    240.77, 217.95, 241.05, 205.84, 241.52, 163.53, 241.61, 235.82, 241.80, 151.62, 242.18, 250.81, 
+    243.03, 244.86, 243.31, 232.95, 243.50, 158.81, 243.87, 200.70, 244.63, 147.10, 244.81, 255.13, 
+    245.00, 249.38, 245.19, 154.70, 245.57, 245.88, 246.04, 148.13, 246.88, 145.15, 247.07, 258.51, 
+    247.26, 252.76, 247.83, 198.75, 248.30, 154.19, 248.77, 262.01, 248.95, 243.73, 250.27, 156.65, 
+    251.31, 256.87, 251.97, 149.46, 252.06, 203.27, 253.66, 151.72, 253.85, 265.29, 254.22, 142.68, 
+    255.35, 196.90, 255.54, 266.94, 256.29, 201.01, 257.05, 146.79, 257.24, 270.22, 258.08, 264.27, 
+    258.84, 198.55, 260.62, 267.76, 261.56, 191.15, 262.60, 271.66, 262.69, 194.23, 263.26, 187.04, 
+    264.95, 189.51, 266.27, 275.77, 268.34, 184.38, 269.09, 274.33, 270.03, 191.97, 270.22, 269.40, 
+    271.73, 190.54, 272.29, 181.50, 275.11, 180.06, 276.24, 175.13, 277.66, 177.39, 278.50, 170.20, 
+    280.20, 173.49, 281.89, 165.89, 283.02, 178.42, 284.43, 162.61, 286.41, 167.74, 288.10, 166.10, 
+    289.79, 160.96, 291.21, 170.00, 291.49, 158.09, 294.31, 152.95, 294.88, 166.71, 295.72, 160.76, 
+    296.01, 148.85, 297.70, 157.88, 299.39, 159.32, 300.24, 153.36, 301.09, 156.24, 303.16, 238.18, 
+    304.00, 237.36, 304.29, 223.40, 304.47, 151.10, 305.98, 232.43, 307.11, 228.32, 307.39, 239.62, 
+    307.67, 246.19, 308.52, 229.15, 310.50, 217.65, 311.06, 235.72, 311.63, 212.72, 312.19, 232.64, 
+    312.76, 244.75, 313.04, 215.18, 313.88, 234.90, 314.45, 225.86, 315.01, 237.98, 315.30, 219.90, 
+    315.58, 207.99, 316.14, 242.29, 316.71, 210.46, 317.27, 224.42, 317.84, 220.93, 319.81, 210.66, 
+    320.10, 248.66, 320.66, 209.02, 321.79, 241.06, 322.92, 244.14, 323.48, 236.95, 324.05, 199.16, 
+    325.18, 239.42, 325.46, 200.80, 325.74, 207.38, 326.59, 245.78, 329.13, 202.45, 329.32, 196.70, 
+    330.26, 241.88, 331.86, 194.03, 331.95, 201.63, 334.40, 197.52, 336.47, 236.13, 337.79, 190.74, 
+    337.88, 238.39, 339.48, 191.77, 339.86, 233.66, 341.55, 229.56, 342.87, 189.30, 344.00, 194.70, 
+    344.37, 231.05, 344.94, 227.55, 346.07, 231.87, 346.91, 225.91, 347.38, 189.77, 350.02, 239.06, 
+    351.34, 192.44, 351.43, 246.24, 351.71, 234.33, 352.84, 222.63, 353.97, 241.73, 354.54, 223.65, 
+    354.72, 188.12, 355.10, 237.41, 355.95, 248.09, 356.23, 219.55, 356.79, 246.45, 357.36, 214.62, 
+    357.55, 187.30, 357.92, 228.58, 358.21, 213.79, 359.05, 231.66, 359.62, 224.47, 360.18, 236.59, 
+    360.46, 218.52, 361.31, 226.94, 361.50, 190.59, 361.59, 238.23, 361.88, 244.81, 362.44, 206.40, 
+    364.13, 209.69, 364.98, 203.73, 365.26, 239.88, 365.83, 211.33, 366.96, 243.37, 367.24, 210.10, 
+    367.52, 246.04, 370.91, 205.99, 371.76, 244.40, 373.73, 234.74, 375.99, 237.82, 390.67, 240.29, 
+    392.37, 236.18, 393.49, 231.25, 394.06, 245.22, 394.34, 230.43, 395.19, 248.30, 395.75, 246.65, 
+    396.32, 208.87, 396.60, 240.70, 396.88, 228.79, 397.45, 243.57, 397.73, 204.96, 398.01, 211.54, 
+    398.58, 223.04, 398.86, 249.94, 399.14, 222.01, 399.71, 203.94, 400.27, 226.32, 400.83, 238.44, 
+    401.12, 220.37, 401.40, 206.61, 401.96, 233.51, 403.09, 215.64, 403.38, 235.98, 404.22, 205.79, 
+    404.79, 202.29, 404.97, 196.54, 405.35, 232.89, 407.05, 239.26, 407.61, 200.86, 408.36, 186.69, 
+    408.74, 245.83, 409.77, 188.33, 410.06, 194.90, 410.15, 242.55, 411.00, 240.90, 413.44, 189.97, 
+    414.67, 235.15, 415.51, 232.48, 417.77, 237.21, 422.85, 230.02, 426.24, 225.09, 429.06, 224.27, 
+    430.76, 234.95, 432.45, 219.96, 433.02, 238.03, 433.86, 221.60, 434.15, 228.17, 434.71, 239.67, 
+    434.99, 211.12, 435.84, 229.20, 436.40, 235.56, 437.53, 217.70, 438.10, 244.60, 438.66, 212.77, 
+    439.23, 226.73, 439.79, 221.09, 440.36, 203.01, 440.92, 210.61, 441.49, 224.58, 441.77, 204.66, 
+    442.05, 242.65, 442.62, 235.26, 442.90, 246.55, 443.74, 214.72, 444.03, 219.44, 444.31, 208.15, 
+    444.87, 237.52, 445.44, 245.73, 446.00, 209.79, 446.29, 239.77, 447.70, 200.75, 447.89, 195.62, 
+    448.54, 199.93, 450.52, 244.91, 451.27, 190.69, 451.65, 240.80, 452.97, 193.98, 453.06, 241.62, 
+    453.81, 188.02, 455.32, 234.23, 457.95, 263.19, 461.62, 264.83, 462.94, 231.97, 463.51, 229.10, 
+    465.58, 257.85, 466.71, 260.31, 466.89, 226.63, 468.59, 233.82, 469.15, 253.74, 470.00, 229.92, 
+    470.85, 247.99, 471.41, 246.96, 471.98, 228.89, 473.39, 245.32, 473.67, 231.56, 474.23, 236.28, 
+    476.49, 230.74, 477.06, 227.25, 486.09, 242.03, 488.91, 239.36, 489.20, 216.57, 489.48, 252.51, 
+    490.04, 234.43, 490.61, 240.19, 491.17, 202.40, 491.45, 250.86, 491.74, 222.32, 492.30, 241.83, 
+    492.87, 211.84, 493.71, 244.29, 494.56, 214.10, 495.12, 205.07, 495.69, 217.18, 495.97, 199.11, 
+    497.38, 247.58, 497.95, 209.17, 498.51, 200.14, 498.70, 195.00, 499.08, 248.61, 499.64, 212.46, 
+    499.83, 190.90, 500.49, 206.50, 500.77, 244.50, 501.24, 191.72, 501.33, 199.32, 501.90, 217.39, 
+    502.75, 222.11, 504.16, 249.43, 504.91, 195.21, 505.00, 243.47, 506.60, 197.47, 507.17, 188.43, 
+    507.55, 224.78, 509.24, 246.76, 509.99, 186.99, 510.37, 219.65, 510.56, 183.50, 510.93, 237.72, 
+    511.78, 235.05, 512.25, 193.15, 513.19, 243.88, 513.94, 189.66, 514.04, 237.93, 514.79, 188.84, 
+    515.45, 230.94, 517.14, 220.88, 517.71, 223.55, 518.27, 235.67, 519.03, 181.45, 519.40, 232.59, 
+    520.72, 184.73, 522.41, 186.38, 522.79, 228.27, 524.11, 182.27, 525.33, 224.99, 525.80, 191.31, 
+    526.93, 193.77, 527.87, 248.19, 529.57, 240.60, 529.85, 205.48, 530.13, 243.27, 530.69, 223.34, 
+    530.88, 189.05, 531.26, 221.70, 531.82, 250.45, 532.11, 232.38, 532.39, 203.83, 532.58, 196.24, 
+    532.95, 238.13, 533.52, 206.30, 534.08, 220.26, 534.27, 192.13, 534.36, 247.17, 534.65, 233.41, 
+    535.21, 215.34, 535.78, 197.90, 535.96, 192.98, 536.34, 234.05, 536.62, 215.98, 536.91, 252.12, 
+    537.47, 206.94, 538.03, 225.01, 538.60, 238.98, 538.88, 224.19, 539.73, 242.06, 540.29, 240.42, 
+    541.42, 222.55, 541.99, 237.34, 542.55, 205.30, 543.12, 216.80, 543.68, 232.41, 544.25, 214.33, 
+    544.81, 220.08, 545.94, 200.37, 546.13, 194.62, 546.50, 227.27, 546.69, 185.58, 547.63, 209.40, 
+    548.20, 217.62, 548.67, 191.95, 548.76, 199.55, 549.33, 212.69, 549.51, 190.31, 550.17, 206.74, 
+    551.21, 195.44, 554.60, 188.66, 556.48, 305.73, 559.30, 300.59, 559.87, 297.72, 560.71, 291.76, 
+    561.56, 306.75, 562.69, 288.88, 563.25, 295.25, 563.82, 275.33, 564.38, 290.32, 564.95, 302.44, 
+    565.23, 284.37, 565.51, 272.45, 566.08, 287.24, 567.21, 266.70, 567.49, 276.97, 567.77, 265.68, 
+    568.90, 269.99, 569.46, 282.11, 569.75, 264.03, 571.16, 273.07, 572.01, 279.64, 572.29, 267.53, 
+    573.98, 259.93, 575.11, 262.39, 577.56, 248.43, 579.06, 257.67, 579.25, 250.07, 579.82, 243.50, 
+    580.94, 253.35, 581.79, 247.40, 582.07, 233.64, 582.64, 238.36, 583.77, 220.50, 584.33, 239.80, 
+    584.90, 221.73, 585.46, 229.33, 586.03, 243.29, 586.31, 223.37, 586.59, 211.46, 586.78, 189.07, 
+    587.44, 215.36, 587.72, 199.75, 587.91, 192.15, 588.28, 233.43, 588.47, 190.51, 588.57, 238.16, 
+    588.85, 226.86, 589.32, 184.55, 589.41, 206.32, 589.98, 214.54, 590.17, 187.43, 590.54, 228.50, 
+    590.83, 208.58, 591.58, 193.80, 591.67, 201.40, 592.24, 219.47, 593.08, 218.65, 593.37, 204.68, 
+    593.55, 182.30, 595.25, 197.29, 595.34, 245.55, 596.47, 220.91, 597.32, 241.44, 597.88, 249.04, 
+    600.14, 217.00, 600.71, 243.91, 601.27, 213.92, 602.12, 246.37, 603.53, 207.15, 605.79, 241.65, 
+    606.35, 205.71, 606.92, 202.22, 608.05, 247.81, 608.89, 241.85, 611.43, 245.35, 613.69, 198.52, 
+    614.54, 248.63, 615.39, 200.16, 616.52, 247.60, 617.27, 195.85, 620.66, 195.23, 621.60, 245.96, 
+    622.44, 240.01, 623.20, 190.92, 624.98, 235.49, 626.68, 237.75, 627.81, 234.67, 628.00, 193.59, 
+    629.97, 197.49, 630.82, 188.46, 631.19, 224.81, 632.23, 195.54, 632.61, 229.22, 634.58, 228.20, 
+    634.77, 186.51, 635.62, 190.41, 635.71, 212.79, 635.90, 196.98, 636.28, 232.71, 637.41, 205.61, 
+    637.97, 217.72, 638.16, 189.59, 638.53, 225.94, 639.01, 183.63, 639.10, 207.86, 639.66, 198.83, 
+    639.85, 193.08, 640.51, 215.05, 641.36, 220.80, 642.49, 202.94, 642.77, 224.29, 643.05, 210.53, 
+    643.24, 188.76, 644.18, 206.22, 644.75, 220.19, 645.03, 200.27, 645.87, 215.26, 647.57, 203.76, 
+    647.76, 196.16, 649.26, 205.40, 659.99, 224.71, 660.55, 236.21, 661.68, 231.28, 662.25, 217.31, 
+    663.10, 233.54, 663.94, 226.35, 664.51, 244.42, 665.07, 206.63, 665.35, 243.60, 665.64, 229.63, 
+    666.20, 211.56, 666.77, 209.92, 667.33, 222.04, 667.61, 203.96, 667.89, 240.11, 668.46, 234.56, 
+    668.74, 245.86, 669.59, 216.49, 669.87, 218.75, 670.15, 207.45, 670.72, 239.29, 671.28, 211.77, 
+    671.47, 187.53, 672.13, 205.81, 672.41, 241.96, 672.88, 196.57, 672.98, 202.32, 674.39, 199.24, 
+    675.23, 217.11, 675.42, 182.81, 676.36, 244.22, 676.93, 214.23, 677.12, 190.00, 678.25, 194.93, 
+    678.81, 185.89, 678.90, 240.93, 681.16, 216.90, 681.63, 183.22, 683.14, 214.03, 684.83, 215.46, 
+    686.53, 212.38, 687.66, 241.75, 688.22, 240.72, 690.20, 239.08, 692.17, 234.36, 693.87, 221.01, 
+    694.71, 231.69, 696.69, 219.57, 697.82, 214.64, 698.95, 229.43, 699.23, 211.36, 700.08, 209.71, 
+    700.64, 227.79, 701.49, 226.96, 701.77, 213.00, 704.03, 217.93, 707.98, 246.06, 709.68, 238.88, 
+    711.37, 241.14, 712.78, 242.78, 713.06, 230.87, 714.19, 216.70, 715.32, 243.80, 715.89, 225.73, 
+    716.45, 239.49, 717.02, 203.55, 717.58, 221.62, 718.71, 211.15, 719.27, 223.27, 719.56, 215.87, 
+    720.97, 226.55, 721.81, 220.60, 722.10, 206.84, 722.85, 187.12, 723.79, 208.48, 724.36, 201.91, 
+    724.54, 194.31, 725.48, 204.37, 725.67, 181.99, 726.33, 198.42, 727.08, 191.02, 729.06, 196.62, 
+    730.75, 187.58, 731.60, 186.76, 734.52, 227.02, 736.21, 230.51, 739.60, 226.19, 742.14, 222.91, 
+    744.68, 253.51, 745.81, 226.40, 746.94, 246.73, 748.45, 255.97, 748.63, 248.37, 749.76, 236.05, 
+    751.17, 245.09, 751.46, 231.33, 753.15, 224.35, 753.72, 242.42, 754.84, 220.85, 755.41, 251.46, 
+    755.69, 220.03, 756.54, 237.90, 758.23, 235.03, 759.93, 229.27, 760.49, 228.25, 761.06, 210.18, 
+    762.47, 226.60, 762.75, 212.84, 763.31, 217.57, 765.57, 212.02, 766.14, 208.53, 766.70, 222.50, 
+    766.98, 202.58, 768.96, 207.09, 769.52, 198.06, 769.71, 192.92, 771.12, 194.57, 771.22, 200.32, 
+    771.78, 220.24, 773.10, 185.53, 774.79, 196.21, 775.17, 223.32, 776.02, 216.75, 776.49, 183.07, 
+    777.62, 184.30, 777.99, 220.65, 778.18, 191.90, 779.03, 185.94, 779.12, 215.72, 779.69, 221.47, 
+    783.64, 245.29, 784.20, 236.26, 785.33, 218.39, 786.46, 228.86, 787.03, 240.36, 787.59, 247.96, 
+    788.16, 229.89, 788.72, 243.65, 789.57, 237.70, 789.85, 225.78, 791.54, 234.82, 792.11, 241.19, 
+    792.67, 221.27, 793.24, 230.71, 793.80, 242.83, 794.08, 224.76, 794.37, 211.00, 794.93, 233.18, 
+    796.06, 212.64, 796.34, 217.36, 796.63, 206.07, 797.75, 215.93, 798.60, 209.97, 799.45, 200.93, 
+    800.01, 219.01, 800.86, 216.34, 803.40, 207.30, 804.72, 187.99, 806.13, 197.03, 806.22, 202.17, 
+    807.64, 198.88, 808.39, 189.64, 812.06, 185.74, 824.86, 235.33, 826.55, 244.37, 827.68, 226.50, 
+    828.81, 229.58, 829.37, 227.94, 829.94, 240.06, 830.22, 221.98, 831.07, 224.86, 831.35, 236.15, 
+    831.63, 242.73, 832.48, 231.23, 834.45, 219.72, 835.02, 237.80, 835.58, 214.80, 836.15, 234.72, 
+    836.71, 246.83, 837.00, 217.26, 837.84, 236.98, 838.97, 214.18, 839.25, 244.16, 839.54, 232.25, 
+    840.67, 220.55, 841.23, 248.68, 841.51, 209.05, 841.79, 247.66, 843.49, 241.91, 844.05, 211.92, 
+    845.18, 240.26, 845.75, 202.47, 846.03, 239.44, 846.88, 207.40, 847.44, 198.37, 850.26, 245.60, 
+    850.55, 197.96, 852.80, 240.47, 854.22, 201.45, 854.40, 193.85, 855.82, 196.11, 858.36, 192.20, 
+    860.43, 238.21, 861.18, 197.13, 861.56, 232.66, 863.81, 235.74, 868.52, 194.67, 868.90, 231.02, 
+    869.37, 188.71, 871.34, 193.23, 871.72, 225.89, 871.91, 189.74, 872.28, 243.96, 873.13, 241.29, 
+    873.41, 227.32, 875.11, 230.82, 876.80, 237.18, 877.65, 225.68, 878.12, 190.15, 878.49, 243.75, 
+    879.53, 186.25, 879.62, 216.03, 879.91, 246.01, 880.19, 234.10, 880.75, 238.82, 881.51, 185.22, 
+    881.88, 219.11, 882.45, 242.11, 883.01, 224.04, 883.20, 187.89, 883.58, 222.39, 885.27, 247.04, 
+    885.55, 208.43, 885.83, 215.00, 886.02, 187.07, 886.68, 247.86, 886.96, 219.93, 887.53, 201.86, 
+    889.22, 204.53, 892.61, 244.58, 893.17, 206.79, 893.46, 238.62, 895.43, 243.14, 896.00, 239.65, 
+    907.10, 257.31, 907.85, 242.52, 909.55, 238.41, 910.49, 254.23, 911.24, 247.45, 912.18, 257.51, 
+    912.37, 249.91, 913.78, 236.77, 916.32, 245.19, 919.15, 240.67, 919.71, 248.27, 920.56, 241.70, 
+]
+
+// ---- Drawing primitives (convex fills only) -------------------------------------------------
+priv fn n_wp(x: f32, y: f32, cam: NCam, hop: f32) -> ui.canvas.Pt {
+    ui.canvas.Pt.new(540.0 + (x - cam.x) * cam.z, 960.0 + (y - cam.y) * cam.z + hop)
+}
+
+priv fn n_disc(mut st: bloodshot.Stage, cx: f32, cy: f32, r: f32, sides: u64, ink: ui.Color, alpha: f32) {
+    if alpha <= 0.002 || r <= 0.05 { return }
+    let pts: [ui.canvas.Pt; 28] = [ui.canvas.Pt.new(0.0, 0.0); 28]
+    let n = std.num.min<u64>(std.num.max<u64>(sides, 3u64), 28u64)
+    let da = TAU / n.to_f32()
+    for i in 0..n {
+        let a = i.to_f32() * da
+        pts[i] = ui.canvas.Pt.new(cx + std.f32.cos(a) * r, cy + std.f32.sin(a) * r)
+    }
+    st.fill_polygon(pts[0..n], ink, alpha)
+}
+
+priv fn n_ellipse(mut st: bloodshot.Stage, cx: f32, cy: f32, ax: f32, ay: f32, rot: f32, sides: u64, ink: ui.Color, alpha: f32) {
+    if alpha <= 0.003 || ax <= 0.05 || ay <= 0.05 { return }
+    let pts: [ui.canvas.Pt; 28] = [ui.canvas.Pt.new(0.0, 0.0); 28]
+    let n = std.num.min<u64>(std.num.max<u64>(sides, 3u64), 28u64)
+    let da = TAU / n.to_f32()
+    let cr = std.f32.cos(rot)
+    let sr = std.f32.sin(rot)
+    for i in 0..n {
+        let t = i.to_f32() * da
+        let px = std.f32.cos(t) * ax
+        let py = std.f32.sin(t) * ay
+        pts[i] = ui.canvas.Pt.new(cx + px * cr - py * sr, cy + px * sr + py * cr)
+    }
+    st.fill_polygon(pts[0..n], ink, alpha)
+}
+
+// Filled tube along a centreline `pts[0..n]` with radii `rad[0..n]` (screen px): quad strip + 2 caps.
+priv fn n_strip_fill(mut st: bloodshot.Stage, pts: [ui.canvas.Pt], rad: [f32], n: u64, col: ui.Color, alpha: f32) {
+    if alpha <= 0.002 || n < 2u64 { return }
+    let l: [ui.canvas.Pt; 24] = [ui.canvas.Pt.new(0.0, 0.0); 24]
+    let r: [ui.canvas.Pt; 24] = [ui.canvas.Pt.new(0.0, 0.0); 24]
+    for i in 0..n {
+        let ia = if i == 0u64 { 0u64 } else { i - 1u64 }
+        let ib = if i + 1u64 >= n { n - 1u64 } else { i + 1u64 }
+        let dx = pts[ib].x - pts[ia].x
+        let dy = pts[ib].y - pts[ia].y
+        let dl = std.f32.sqrt(dx * dx + dy * dy)
+        let tx = 1.0
+        let ty = 0.0
+        if dl > 0.00001 {
+            tx = dx / dl
+            ty = dy / dl
+        }
+        let nx = -ty
+        let ny = tx
+        let rr = rad[i]
+        l[i] = ui.canvas.Pt.new(pts[i].x + nx * rr, pts[i].y + ny * rr)
+        r[i] = ui.canvas.Pt.new(pts[i].x - nx * rr, pts[i].y - ny * rr)
+    }
+    for i in 0..(n - 1u64) {
+        st.fill_quad_gradient(l[i], l[i + 1u64], r[i + 1u64], r[i], col, col, col, col, alpha)
+    }
+    // Caps (3-triangle fans, convex 5-gons fanned from l[0]).
+    let d0x = pts[1u64].x - pts[0].x
+    let d0y = pts[1u64].y - pts[0].y
+    let d0l = std.f32.sqrt(d0x * d0x + d0y * d0y)
+    if d0l > 0.00001 {
+        let tx = d0x / d0l
+        let ty = d0y / d0l
+        let nx = -ty
+        let ny = tx
+        let rr = rad[0]
+        let cap: [ui.canvas.Pt; 5] = [
+            l[0],
+            ui.canvas.Pt.new(pts[0].x + (-tx * 0.72 - nx * 0.68) * rr, pts[0].y + (-ty * 0.72 - ny * 0.68) * rr),
+            ui.canvas.Pt.new(pts[0].x - tx * rr, pts[0].y - ty * rr),
+            ui.canvas.Pt.new(pts[0].x + (-tx * 0.72 + nx * 0.68) * rr, pts[0].y + (-ty * 0.72 + ny * 0.68) * rr),
+            r[0],
+        ]
+        st.fill_polygon(cap, col, alpha)
+    }
+    let d1x = pts[n - 1u64].x - pts[n - 2u64].x
+    let d1y = pts[n - 1u64].y - pts[n - 2u64].y
+    let d1l = std.f32.sqrt(d1x * d1x + d1y * d1y)
+    if d1l > 0.00001 {
+        let tx = d1x / d1l
+        let ty = d1y / d1l
+        let nx = -ty
+        let ny = tx
+        let rr = rad[n - 1u64]
+        let pe = pts[n - 1u64]
+        let cap: [ui.canvas.Pt; 5] = [
+            l[n - 1u64],
+            ui.canvas.Pt.new(pe.x + (tx * 0.72 - nx * 0.68) * rr, pe.y + (ty * 0.72 - ny * 0.68) * rr),
+            ui.canvas.Pt.new(pe.x + tx * rr, pe.y + ty * rr),
+            ui.canvas.Pt.new(pe.x + (tx * 0.72 + nx * 0.68) * rr, pe.y + (ty * 0.72 + ny * 0.68) * rr),
+            r[n - 1u64],
+        ]
+        st.fill_polygon(cap, col, alpha)
+    }
+}
+
+// ---- Seal affine (local -> screen) ---------------------------------------------------------
+@derive(Copy)
+priv struct NXf { ax: f32, ay: f32, xx: f32, xy: f32, yx: f32, yy: f32, ls: f32 }
+
+priv fn n_xfpt(x: NXf, lx: f32, ly: f32) -> ui.canvas.Pt {
+    ui.canvas.Pt.new(x.ax + x.xx * lx + x.xy * ly, x.ay + x.yx * lx + x.yy * ly)
+}
+
+priv fn n_make_xf(se: NSeal, cam: NCam, hop: f32) -> NXf {
+    let c = se.topple
+    let sctop = 1.0 + 0.05 * (1.0 - c) * se.top_on
+    let vfac = 1.0 - 0.14 * std.f32.sin(PI * c) * se.top_on
+    let eff = se.scale * sctop
+    let tx = 1.6 * se.tremble * std.f32.sin(se.trem_phase)
+    let rot = se.rot + 0.35 * se.tremble * std.f32.sin(1.31 * se.trem_phase + 0.7)
+    let rr = rot * PI / 180.0
+    let cr = std.f32.cos(rr)
+    let sr = std.f32.sin(rr)
+    let xx = cr * eff * cam.z
+    let xy = -sr * eff * cam.z * vfac
+    let yx = sr * eff * cam.z
+    let yy = cr * eff * cam.z * vfac
+    let ax = 540.0 + (se.x + tx - cam.x) * cam.z
+    let ay = 960.0 + (se.y - se.hop_z - cam.y) * cam.z + hop + (-sr * eff * cam.z) * 210.0 * (1.0 - vfac)
+    NXf { ax: ax, ay: ay, xx: xx, xy: xy, yx: yx, yy: yy, ls: eff * cam.z }
+}
+
+// ---- City (world vectors, opaque) ----------------------------------------------------------
+priv const CITY_BX0: [f32; 10] = [-120.0, 70.0, 150.0, 255.0, 330.0, 470.0, 560.0, 700.0, 1010.0, 1090.0]
+priv const CITY_BX1: [f32; 10] = [70.0, 150.0, 255.0, 330.0, 470.0, 560.0, 700.0, 770.0, 1090.0, 1200.0]
+priv const CITY_BTOP: [f32; 10] = [548.0, 538.0, 552.0, 532.0, 546.0, 536.0, 550.0, 560.0, 552.0, 546.0]
+priv const CHIM: [f32; 20] = [
+    96.0, 528.0, 7.0, 12.0, 286.0, 521.0, 8.0, 13.0, 402.0, 536.0, 6.0, 12.0,
+    512.0, 525.0, 8.0, 13.0, 642.0, 540.0, 6.0, 12.0,
+]
+priv const WIN_ALWAYS: [f32; 28] = [
+    -20.0, 562.0, 18.0, 570.0, 88.0, 552.0, 128.0, 566.0, 174.0, 565.0, 226.0, 572.0, 272.0, 546.0,
+    312.0, 562.0, 356.0, 560.0, 438.0, 570.0, 490.0, 550.0, 536.0, 566.0, 604.0, 564.0, 1044.0, 566.0,
+]
+priv const WIN_LATER: [f32; 24] = [
+    52.0, 560.0, 0.05, 108.0, 574.0, 0.17, 202.0, 562.0, 0.29, 292.0, 574.0, 0.41,
+    394.0, 564.0, 0.53, 514.0, 574.0, 0.65, 668.0, 570.0, 0.77, 1066.0, 574.0, 0.89,
+]
+
+priv fn n_wrect(mut st: bloodshot.Stage, cam: NCam, hop: f32, x0: f32, y0: f32, x1: f32, y1: f32, ink: ui.Color, alpha: f32) {
+    if alpha <= 0.002 { return }
+    let pts: [ui.canvas.Pt; 4] = [
+        n_wp(x0, y0, cam, hop), n_wp(x1, y0, cam, hop), n_wp(x1, y1, cam, hop), n_wp(x0, y1, cam, hop),
+    ]
+    st.fill_polygon(pts, ink, alpha)
+}
+
+priv fn n_wglow_v(mut st: bloodshot.Stage, cam: NCam, hop: f32, x0: f32, y0: f32, x1: f32, y1: f32, ink: ui.Color, a_bot: f32, a_top: f32) {
+    let p0 = n_wp(x0, y0, cam, hop)
+    let p1 = n_wp(x1, y0, cam, hop)
+    let p2 = n_wp(x1, y1, cam, hop)
+    let p3 = n_wp(x0, y1, cam, hop)
+    let c_bot = ui.Color { r: ink.r, g: ink.g, b: ink.b, a: a_bot }
+    let c_top = ui.Color { r: ink.r, g: ink.g, b: ink.b, a: a_top }
+    st.fill_quad_gradient(p0, p1, p2, p3, c_bot, c_bot, c_top, c_top, 1.0)
+}
+
+priv fn n_wpoly(mut st: bloodshot.Stage, pts: [ui.canvas.Pt], ink: ui.Color, alpha: f32) {
+    st.fill_polygon(pts, ink, alpha)
+}
+
+priv fn n_draw_city(mut st: bloodshot.Stage, cam: NCam, hop: f32, city_lit: f32) {
+    for i in 0..10u64 {
+        let ink = if (i % 2u64) == 0u64 { CITY_C() } else { CITY_FAR_C() }
+        n_wrect(mut st, cam, hop, CITY_BX0[i], CITY_BTOP[i], CITY_BX1[i], 586.0, ink, 1.0)
+    }
+    for i in 0..5u64 {
+        let x = CHIM[i * 4u64]
+        let y = CHIM[i * 4u64 + 1u64]
+        let w = CHIM[i * 4u64 + 2u64]
+        let h = CHIM[i * 4u64 + 3u64]
+        n_wrect(mut st, cam, hop, x, y, x + w, y + h, CITY_C(), 1.0)
+    }
+    n_wrect(mut st, cam, hop, 770.0, 568.0, 1010.0, 586.0, CITY_FAR_C(), 1.0)
+    n_wrect(mut st, cam, hop, 894.0, 552.0, 968.0, 586.0, CITY_C(), 1.0)
+    let roof: [ui.canvas.Pt; 4] = [
+        n_wp(890.0, 552.0, cam, hop), n_wp(904.0, 541.0, cam, hop),
+        n_wp(960.0, 541.0, cam, hop), n_wp(972.0, 552.0, cam, hop),
+    ]
+    n_wpoly(mut st, roof, CITY_C(), 1.0)
+    n_wrect(mut st, cam, hop, 866.0, 548.0, 894.0, 586.0, CITY_C(), 1.0)
+    n_wrect(mut st, cam, hop, 869.0, 532.0, 891.0, 548.0, CITY_C(), 1.0)
+    n_wrect(mut st, cam, hop, 872.0, 518.0, 888.0, 532.0, CITY_C(), 1.0)
+    let cup: [ui.canvas.Pt; 4] = [
+        n_wp(873.0, 518.0, cam, hop), n_wp(887.0, 518.0, cam, hop),
+        n_wp(883.0, 506.0, cam, hop), n_wp(877.0, 506.0, cam, hop),
+    ]
+    n_wpoly(mut st, cup, CITY_C(), 1.0)
+    n_wrect(mut st, cam, hop, 877.5, 498.0, 882.5, 506.0, CITY_C(), 1.0)
+    let spire: [ui.canvas.Pt; 4] = [
+        n_wp(878.2, 498.0, cam, hop), n_wp(881.8, 498.0, cam, hop),
+        n_wp(880.4, 443.0, cam, hop), n_wp(879.6, 443.0, cam, hop),
+    ]
+    n_wpoly(mut st, spire, CITY_C(), 1.0)
+    let fp = n_wp(880.0, 442.0, cam, hop)
+    n_disc(mut st, fp.x, fp.y, 2.0 * cam.z, 6u64, CITY_C(), 1.0)
+    let gl = TOWER_GLOW_C()
+    n_wglow_v(mut st, cam, hop, 866.0, 548.0, 894.0, 586.0, gl, 0.42, 0.12)
+    n_wglow_v(mut st, cam, hop, 869.0, 532.0, 891.0, 548.0, gl, 0.42, 0.12)
+    n_wglow_v(mut st, cam, hop, 872.0, 518.0, 888.0, 532.0, gl, 0.42, 0.12)
+    n_wglow_v(mut st, cam, hop, 873.0, 518.0, 887.0, 506.0, gl, 0.42, 0.12)
+    n_wglow_v(mut st, cam, hop, 877.5, 498.0, 882.5, 506.0, gl, 0.42, 0.12)
+    let sp: [ui.canvas.Pt; 4] = [
+        n_wp(878.2, 498.0, cam, hop), n_wp(881.8, 498.0, cam, hop),
+        n_wp(880.4, 443.0, cam, hop), n_wp(879.6, 443.0, cam, hop),
+    ]
+    let gl_s = ui.Color { r: gl.r, g: gl.g, b: gl.b, a: 0.60 }
+    n_wpoly(mut st, sp, gl_s, 1.0)
+    n_wrect(mut st, cam, hop, -120.0, 584.0, 1200.0, 605.0, GRANITE_C(), 1.0)
+    n_wrect(mut st, cam, hop, -120.0, 584.0, 1200.0, 586.0, PARAPET_C(), 0.75)
+    for i in 0..11u64 {
+        let cx = -60.0 + 120.0 * i.to_f32()
+        let pc = n_wp(cx, 606.0, cam, hop)
+        n_ellipse(mut st, pc.x, pc.y, 76.0 * cam.z, 7.0 * cam.z, 0.0, 10u64, SNOW_FAR(), 0.75)
+    }
+    let amb = AMBER_C()
+    for i in 0..14u64 {
+        let wx = WIN_ALWAYS[i * 2u64]
+        let wy = WIN_ALWAYS[i * 2u64 + 1u64]
+        let pc = n_wp(wx, wy, cam, hop)
+        n_disc(mut st, pc.x, pc.y, 8.0 * cam.z, 6u64, amb, 0.88 * 0.10)
+        n_wrect(mut st, cam, hop, wx - 2.0, wy - 3.0, wx + 2.0, wy + 3.0, amb, 0.88)
+    }
+    for i in 0..8u64 {
+        let wx = WIN_LATER[i * 3u64]
+        let wy = WIN_LATER[i * 3u64 + 1u64]
+        let th = WIN_LATER[i * 3u64 + 2u64]
+        let a = 0.88 * n_sstep(th, th + 0.06, city_lit)
+        if a > 0.002 {
+            let pc = n_wp(wx, wy, cam, hop)
+            n_disc(mut st, pc.x, pc.y, 8.0 * cam.z, 6u64, amb, 0.10 * a)
+            n_wrect(mut st, cam, hop, wx - 2.0, wy - 3.0, wx + 2.0, wy + 3.0, amb, a)
+        }
+    }
+}
+
+// ---- Seal body helpers ----------------------------------------------------------------------
+priv fn n_cubic4(p0x: f32, p0y: f32, p1x: f32, p1y: f32, p2x: f32, p2y: f32, p3x: f32, p3y: f32, t: f32) -> (f32, f32) {
+    let s = 1.0 - t
+    let b0 = s * s * s
+    let b1 = 3.0 * s * s * t
+    let b2 = 3.0 * s * t * t
+    let b3 = t * t * t
+    (b0 * p0x + b1 * p1x + b2 * p2x + b3 * p3x, b0 * p0y + b1 * p1y + b2 * p2y + b3 * p3y)
+}
+
+priv fn n_spine(p: [f32; 14], u: f32) -> (f32, f32) {
+    if u < 0.5 {
+        let t = u * 2.0
+        return n_cubic4(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], t)
+    }
+    let t = u * 2.0 - 1.0
+    n_cubic4(p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], t)
+}
+
+priv fn n_spine_tan(p: [f32; 14], u: f32) -> (f32, f32) {
+    let ax = 0.0
+    let ay = 0.0
+    let bx = 0.0
+    let by = 0.0
+    let cx = 0.0
+    let cy = 0.0
+    let dx = 0.0
+    let dy = 0.0
+    let t = if u < 0.5 {
+        ax = p[0]; ay = p[1]; bx = p[2]; by = p[3]; cx = p[4]; cy = p[5]; dx = p[6]; dy = p[7]
+        u * 2.0
+    } else {
+        ax = p[6]; ay = p[7]; bx = p[8]; by = p[9]; cx = p[10]; cy = p[11]; dx = p[12]; dy = p[13]
+        u * 2.0 - 1.0
+    }
+    let s = 1.0 - t
+    let d0 = 3.0 * s * s
+    let d1 = 6.0 * s * t
+    let d2 = 3.0 * t * t
+    let vx = d0 * (bx - ax) + d1 * (cx - bx) + d2 * (dx - cx)
+    let vy = d0 * (by - ay) + d1 * (cy - by) + d2 * (dy - cy)
+    let len = std.f32.sqrt(vx * vx + vy * vy)
+    if len < 0.00001 { return (1.0, 0.0) }
+    (vx / len, vy / len)
+}
+
+priv fn n_radius(r: [f32; 7], u: f32) -> f32 {
+    let x = u * 6.0
+    let i = x.to_u64()
+    if i > 5u64 { i = 5u64 }
+    let f = x - i.to_f32()
+    let ia = if i == 0u64 { 0u64 } else { i - 1u64 }
+    let ic = i + 1u64
+    let id = if i + 2u64 > 6u64 { 6u64 } else { i + 2u64 }
+    let a = r[ia]
+    let b = r[i]
+    let c = r[ic]
+    let d = r[id]
+    0.5 * (2.0 * b + (c - a) * f + (2.0 * a - 5.0 * b + 4.0 * c - d) * f * f
+        + (-a + 3.0 * b - 3.0 * c + d) * f * f * f)
+}
+
+// Body sweep: 9 tone levels (f = k/8, colour mix SEAL_SHADE->SEAL_LIGHT f^1.15), each a smooth
+// tube along the spine offset toward the light L=(-0.45,-0.89) by r*0.30*f, radius r*(1-0.66f).
+priv fn n_draw_body(mut st: bloodshot.Stage, xf: NXf, p: [f32; 14], r: [f32; 7]) {
+    for k in 0..9u64 {
+        let f = k.to_f32() / 8.0
+        let col = n_mixc(SEAL_SHADE_C(), SEAL_LIGHT_C(), std.f32.pow(f, 1.15))
+        let pts: [ui.canvas.Pt; 24] = [ui.canvas.Pt.new(0.0, 0.0); 24]
+        let rad: [f32; 24] = [0.0; 24]
+        for j in 0..20u64 {
+            let u = j.to_f32() / 19.0
+            let (sx, sy) = n_spine(p, u)
+            let sp = n_xfpt(xf, sx, sy)
+            let rr = n_radius(r, u)
+            let off = rr * 0.30 * f * xf.ls
+            pts[j] = ui.canvas.Pt.new(sp.x + (-0.45) * off, sp.y + (-0.89) * off)
+            rad[j] = rr * (1.0 - 0.66 * f) * xf.ls
+        }
+        n_strip_fill(mut st, pts, rad, 20u64, col, 1.0)
+    }
+}
+
+// Shadow sweep (single tone): same spine tube, radii * scale, offset in world px applied via xf.
+priv fn n_draw_shadow_level(mut st: bloodshot.Stage, xf: NXf, p: [f32; 14], r: [f32; 7], sc: f32) {
+    let col = SNOW_SHADOW()
+    let pts: [ui.canvas.Pt; 24] = [ui.canvas.Pt.new(0.0, 0.0); 24]
+    let rad: [f32; 24] = [0.0; 24]
+    for j in 0..16u64 {
+        let u = j.to_f32() / 15.0
+        let (sx, sy) = n_spine(p, u)
+        pts[j] = n_xfpt(xf, sx, sy)
+        rad[j] = n_radius(r, u) * sc * xf.ls
+    }
+    n_strip_fill(mut st, pts, rad, 16u64, col, 1.0)
+}
+
+priv fn n_draw_belly(mut st: bloodshot.Stage, xf: NXf, p: [f32; 14], r: [f32; 7], roll_deg: f32) {
+    let rho = roll_deg * PI / 180.0
+    let q = 0.35 - 0.35 * std.f32.cos(rho)
+    if q < 0.05 { return }
+    let m = -(0.97 - q) * std.f32.sin(rho)
+    for k in 0..6u64 {
+        let f = k.to_f32() / 5.0
+        let col = n_mixc(BELLY_EDGE_C(), BELLY_C(), f)
+        let pts: [ui.canvas.Pt; 24] = [ui.canvas.Pt.new(0.0, 0.0); 24]
+        let rad: [f32; 24] = [0.0; 24]
+        for j in 0..18u64 {
+            let u = 0.06 + 0.90 * j.to_f32() / 17.0
+            let (sx, sy) = n_spine(p, u)
+            let (tx, ty) = n_spine_tan(p, u)
+            let nx = -ty
+            let ny = tx
+            let rr = n_radius(r, u)
+            let cxp = sx + nx * rr * m
+            let cyp = sy + ny * rr * m
+            pts[j] = n_xfpt(xf, cxp, cyp)
+            rad[j] = rr * q * (1.0 - 0.42 * f) * xf.ls
+        }
+        n_strip_fill(mut st, pts, rad, 18u64, col, 1.0)
+    }
+}
+
+// Ring table (u, phi deg, half-size s).
+priv const RING_U: [f32; 22] = [
+    0.12, 0.17, 0.22, 0.25, 0.31, 0.33, 0.38, 0.42, 0.43, 0.46, 0.50,
+    0.54, 0.56, 0.61, 0.62, 0.65, 0.67, 0.73, 0.75, 0.79, 0.84, 0.88,
+]
+priv const RING_PHI: [f32; 22] = [
+    -20.0, 38.0, -62.0, 4.0, 55.0, -34.0, 14.0, 82.0, -78.0, -14.0, 44.0,
+    -46.0, 8.0, 70.0, -82.0, 30.0, -22.0, 52.0, 2.0, -52.0, 24.0, -14.0,
+]
+priv const RING_S: [f32; 22] = [
+    8.0, 9.0, 10.0, 12.0, 11.0, 13.0, 14.0, 10.0, 11.0, 13.0, 14.0,
+    12.0, 14.0, 10.0, 9.0, 12.0, 12.0, 9.0, 11.0, 9.0, 8.0, 7.0,
+]
+
+// Limb tube: quadratic Bezier root/control/tip; two passes (SEAL_SHADE full, #5B6877 at 0.70
+// radius shifted by L*3). Claws are strokes in the seal stroke canvas.
+priv fn n_draw_limb(
+    mut st: bloodshot.Stage, xf: NXf, ax: f32, ay: f32, bx: f32, by: f32, cx: f32, cy: f32,
+    r0: f32, r1: f32, r2: f32,
+) {
+    for pass_i in 0..2u64 {
+        let col = if pass_i == 0u64 { SEAL_SHADE_C() } else { SEAL_INNER_C() }
+        let rs = if pass_i == 0u64 { 1.0 } else { 0.70 }
+        let sh = if pass_i == 0u64 { 0.0 } else { 3.0 * xf.ls }
+        let pts: [ui.canvas.Pt; 24] = [ui.canvas.Pt.new(0.0, 0.0); 24]
+        let rad: [f32; 24] = [0.0; 24]
+        for i in 0..9u64 {
+            let t = i.to_f32() / 8.0
+            let s = 1.0 - t
+            let qx = s * s * ax + 2.0 * s * t * bx + t * t * cx
+            let qy = s * s * ay + 2.0 * s * t * by + t * t * cy
+            let w = if t < 0.5 { n_lerp(r0, r1, t * 2.0) } else { n_lerp(r1, r2, t * 2.0 - 1.0) }
+            let p = n_xfpt(xf, qx, qy)
+            pts[i] = ui.canvas.Pt.new(p.x + (-0.45) * sh, p.y + (-0.89) * sh)
+            rad[i] = w * rs * xf.ls
+        }
+        n_strip_fill(mut st, pts, rad, 9u64, col, 1.0)
+    }
+}
+
+priv fn n_draw_tail(mut st: bloodshot.Stage, xf: NXf, se: NSeal) {
+    let tl = se.pose.tail_len
+    if tl < 1.0 { return }
+    let p = se.pose.p
+    let p0x = p[0]
+    let p0y = p[1]
+    let p1x = p[2]
+    let p1y = p[3]
+    let dx0 = p0x - p1x
+    let dy0 = p0y - p1y
+    let dl = std.f32.sqrt(dx0 * dx0 + dy0 * dy0)
+    if dl < 0.0001 { return }
+    let dx = dx0 / dl
+    let dy = dy0 / dl
+    let sp = se.pose.spread * PI / 180.0
+    for sgn_i in 0..2u64 {
+        let ang = if sgn_i == 0u64 { sp } else { 0.0 - sp }
+        let ca = std.f32.cos(ang)
+        let sa = std.f32.sin(ang)
+        let rx = dx * ca - dy * sa
+        let ry = dx * sa + dy * ca
+        let tx = p0x + rx * tl
+        let ty = p0y + ry * tl
+        let cxp = p0x + (tx - p0x) * 0.55
+        let cyp = p0y + (ty - p0y) * 0.55
+        n_draw_limb(mut st, xf, p0x, p0y, cxp, cyp, tx, ty, 10.0, 13.0, 6.0)
+    }
+}
+
+priv fn n_draw_flipper(mut st: bloodshot.Stage, xf: NXf, f: [f32; 6]) {
+    n_draw_limb(mut st, xf, f[0], f[1], f[2], f[3], f[4], f[5], 17.0, 16.0, 10.0)
+}
+
+// ---- Head (fills) ---------------------------------------------------------------------------
+@derive(Copy)
+priv struct NFeat { x: f32, y: f32, z: f32, wf: f32 }
+
+priv fn n_feat(se: NSeal, fx: f32, fy: f32, fz: f32) -> NFeat {
+    let yr = se.yaw * PI / 180.0
+    let pr = se.pitch * PI / 180.0
+    let cyv = std.f32.cos(yr)
+    let syv = std.f32.sin(yr)
+    let cp = std.f32.cos(pr)
+    let spv = std.f32.sin(pr)
+    let x1 = fx * cyv + fz * syv
+    let z1 = -fx * syv + fz * cyv
+    let y2 = fy * cp - z1 * spv
+    let z2 = fy * spv + z1 * cp
+    let wf = n_clamp(z2 / fz, 0.35, 1.0)
+    NFeat { x: se.pose.hx + x1 * se.pose.hs, y: se.pose.hy + y2 * se.pose.hs, z: z2, wf: wf }
+}
+
+@derive(Copy)
+priv struct NFace {
+    blink: f32
+    wide: f32
+    gx: f32
+    gy: f32
+    nostril: f32
+    nose_snow: f32
+    wamp: f32
+    wphase: f32
+}
+
+priv fn n_face_ellipse(
+    mut st: bloodshot.Stage, xf: NXf, se: NSeal, fx: f32, fy: f32, fz: f32,
+    ax: f32, ay: f32, sides: u64, ink: ui.Color, alpha: f32,
+) {
+    let ft = n_feat(se, fx, fy, fz)
+    if ft.z <= 8.0 { return }
+    let p = n_xfpt(xf, ft.x, ft.y)
+    let ls = xf.ls
+    n_ellipse(mut st, p.x, p.y, ax * ft.wf * ls, ay * ls, 0.0, sides, ink, alpha)
+}
+
+// Pick a unit vector in (x,y) rotated with the seal's xf linear part.
+priv fn n_xf_unit(xf: NXf, vx: f32, vy: f32) -> (f32, f32) {
+    let ux = xf.xx * vx + xf.xy * vy
+    let uy = xf.yx * vx + xf.yy * vy
+    let l = std.f32.sqrt(ux * ux + uy * uy)
+    if l < 0.00001 { return (1.0, 0.0) }
+    (ux / l, uy / l)
+}
+
+priv fn n_draw_head_fills(mut st: bloodshot.Stage, xf: NXf, se: NSeal, fc: NFace) {
+    let hs = se.pose.hs
+    let ls = xf.ls
+    let hc = n_xfpt(xf, se.pose.hx, se.pose.hy)
+    let hls = hs * ls
+    // Skull: 10 nested ellipses, body colour ramp.
+    for k in 0..10u64 {
+        let f = k.to_f32() / 9.0
+        let col = n_mixc(SEAL_SHADE_C(), SEAL_LIGHT_C(), std.f32.pow(f, 1.15))
+        let sh = 22.0 * f * hls
+        let cx = hc.x + (-0.45) * sh
+        let cy = hc.y + (-0.89) * sh
+        let sc = 1.0 - 0.66 * f
+        n_ellipse(mut st, cx, cy, 84.0 * hls * sc, 76.0 * hls * sc, 0.0, 28u64, col, 1.0)
+    }
+    // Eye patches.
+    for sgn_i in 0..2u64 {
+        let sgn: f32 = if sgn_i == 0u64 { 1.0 } else { 0.0 - 1.0 }
+        n_face_ellipse(mut st, xf, se, sgn * 41.0, -6.0, 66.0, 31.0, 30.0, 16u64, EYE_PATCH_C(), 0.30)
+    }
+    // Eyes + iris + highlights (the closed-eye line is a stroke in the seal canvas).
+    let fade_h = 1.0 - n_sstep(0.35, 0.75, fc.blink)
+    if fc.blink <= 0.90 {
+        for sgn_i in 0..2u64 {
+            let sgn: f32 = if sgn_i == 0u64 { 1.0 } else { 0.0 - 1.0 }
+            let ft = n_feat(se, sgn * 40.0, -8.0, 66.0)
+            if ft.z <= 8.0 { continue }
+            let pe = n_xfpt(xf, ft.x, ft.y)
+            let es = 1.0 + 0.14 * fc.wide
+            let cye = pe.y + 3.0 * fc.blink * hls
+            n_ellipse(mut st, pe.x, cye, 22.0 * es * ft.wf * hls, 22.0 * es * (1.0 - fc.blink) * hls, 0.0, 16u64, EYE_C(), 1.0)
+            let iy = pe.y + 3.0 * fc.blink * hls + 2.5 * fc.gy * hls
+            let ix = pe.x + 3.5 * fc.gx * hls
+            n_ellipse(mut st, ix, iy, 18.0 * ft.wf * hls, 18.0 * (1.0 - fc.blink) * hls, 0.0, 16u64, IRIS_C(), 1.0)
+            if fade_h > 0.01 {
+                let trx = 0.5 * se.tremble * std.f32.sin(se.trem_phase)
+                let hx = pe.x + (-6.0 + 1.5 * fc.gx + trx) * hls
+                let hy = pe.y + (-8.0 + fc.gy) * hls
+                n_ellipse(mut st, hx, hy, 9.0 * hls, 9.0 * hls, 0.0, 10u64, EYE_LIGHT_C(), 0.18 * fade_h)
+                n_ellipse(mut st, hx, hy, 5.5 * hls, 6.0 * hls, 0.0, 10u64, EYE_LIGHT_C(), 0.95 * fade_h)
+            }
+        }
+    }
+    // Chin.
+    n_face_ellipse(mut st, xf, se, 0.0, 46.0, 62.0, 24.0, 14.0, 14u64, MUZZLE_C(), 0.85)
+    // Whisker pads + inner + dots.
+    for sgn_i in 0..2u64 {
+        let sgn: f32 = if sgn_i == 0u64 { 1.0 } else { 0.0 - 1.0 }
+        let ft = n_feat(se, sgn * 22.0, 26.0, 84.0)
+        if ft.z <= 8.0 { continue }
+        let p = n_xfpt(xf, ft.x, ft.y)
+        n_ellipse(mut st, p.x, p.y, 27.0 * ft.wf * hls, 22.0 * hls, 0.0, 16u64, MUZZLE_C(), 1.0)
+        n_ellipse(mut st, p.x - 3.0 * hls, p.y - 5.0 * hls, 27.0 * 0.62 * ft.wf * hls, 22.0 * 0.62 * hls, 0.0, 14u64, MUZZLE_LIGHT_C(), 1.0)
+        let dots: [f32; 10] = [-9.0, -4.0, 0.0, -6.0, 9.0, -3.0, -5.0, 5.0, 6.0, 5.0]
+        for i in 0..5u64 {
+            n_disc(mut st, p.x + dots[i * 2u64] * hls, p.y + dots[i * 2u64 + 1u64] * hls, 1.6 * hls, 6u64, MOUTH_C(), 0.6)
+        }
+    }
+    // Nose, sheen, nostrils, nose snow.
+    let nf = n_feat(se, 0.0, 10.0, 108.0)
+    if nf.z > 8.0 {
+        let np = n_xfpt(xf, nf.x, nf.y)
+        let shape: [f32; 16] = [-16.0, -7.0, -8.0, -11.0, 8.0, -11.0, 16.0, -7.0, 12.0, 3.0, 5.0, 9.0, -5.0, 9.0, -12.0, 3.0]
+        let pts: [ui.canvas.Pt; 8] = [ui.canvas.Pt.new(0.0, 0.0); 8]
+        for i in 0..8u64 {
+            pts[i] = ui.canvas.Pt.new(np.x + shape[i * 2u64] * nf.wf * hls, np.y + shape[i * 2u64 + 1u64] * hls)
+        }
+        st.fill_polygon(pts, NOSE_C(), 1.0)
+        n_ellipse(mut st, np.x + (-4.0) * nf.wf * hls, np.y + (-7.0) * hls, 6.0 * nf.wf * hls, 2.0 * hls, 0.0, 10u64, NOSE_SHEEN_C(), 0.65)
+        for sgn_i in 0..2u64 {
+            let sgn: f32 = if sgn_i == 0u64 { 1.0 } else { 0.0 - 1.0 }
+            let ft = n_feat(se, sgn * 7.0, 10.0, 111.0)
+            if ft.z > 8.0 {
+                let p = n_xfpt(xf, ft.x, ft.y)
+                n_ellipse(mut st, p.x, p.y, (2.0 + 2.8 * fc.nostril) * ft.wf * hls, (4.6 + 1.8 * fc.nostril) * hls, sgn * 20.0 * PI / 180.0, 10u64, NOSTRIL_C(), 1.0)
+            }
+        }
+        if fc.nose_snow > 0.01 {
+            let snow: [f32; 12] = [-9.0, -10.0, 6.0, 0.0, -13.0, 8.0, 9.0, -10.0, 6.0, 3.0, -7.0, 5.0]
+            for i in 0..4u64 {
+                let cx = np.x + snow[i * 3u64] * hls
+                let cy = np.y + snow[i * 3u64 + 1u64] * hls
+                let rr = snow[i * 3u64 + 2u64] * hls * fc.nose_snow
+                n_disc(mut st, cx, cy, rr, 8u64, FLAKE_C(), fc.nose_snow)
+            }
+        }
+    }
+}
+
+// ---- Stroke helpers (Ctx: separate 4096-stroke budget) -------------------------------------
+priv fn n_style(w: f32, ink: ui.Color, alpha: f32) -> ui.canvas.StrokeStyle {
+    ui.canvas.StrokeStyle { width: w, ink: ui.Color { r: ink.r, g: ink.g, b: ink.b, a: alpha }, caps: ui.CAP_ROUND }
+}
+
+// Elliptical arc C + U*A*cos(t) + V*B*sin(t) as quadratic Beziers; segs arc pieces.
+priv fn n_emit_arc(
+    mut c: ui.canvas.Ctx, cx: f32, cy: f32, ux: f32, uy: f32, vx: f32, vy: f32,
+    A: f32, B: f32, t0: f32, t1: f32, segs: u64, st: ui.canvas.StrokeStyle,
+) {
+    if A <= 0.05 || B <= 0.05 || segs == 0u64 { return }
+    let dt = (t1 - t0) / segs.to_f32()
+    let k = 1.0 / std.f32.cos(dt * 0.5)
+    for i in 0..segs {
+        let a0 = t0 + dt * i.to_f32()
+        let a1 = a0 + dt
+        let am = a0 + dt * 0.5
+        let p0 = ui.canvas.Pt.new(
+            cx + ux * A * std.f32.cos(a0) + vx * B * std.f32.sin(a0),
+            cy + uy * A * std.f32.cos(a0) + vy * B * std.f32.sin(a0))
+        let p1 = ui.canvas.Pt.new(
+            cx + ux * A * std.f32.cos(a1) + vx * B * std.f32.sin(a1),
+            cy + uy * A * std.f32.cos(a1) + vy * B * std.f32.sin(a1))
+        let pc = ui.canvas.Pt.new(
+            cx + (ux * A * std.f32.cos(am) + vx * B * std.f32.sin(am)) * k,
+            cy + (uy * A * std.f32.cos(am) + vy * B * std.f32.sin(am)) * k)
+        c.quad_bezier(p0, pc, p1, st)
+    }
+}
+
+priv fn n_eff_radii(se: NSeal, t: f32) -> [f32; 7] {
+    let br = 1.0 + 0.018 * se.breath_g * (0.5 - 0.5 * std.f32.cos(TAU * t / 3.2))
+    let r: [f32; 7] = [0.0; 7]
+    for i in 0..7u64 { r[i] = n_seal_radii(se, i) * br }
+    r
+}
+
+// Seal stroke canvas: rings, crown rings, whiskers, flipper claws, eyelids, mouth.
+priv fn n_seal_strokes(mut c: ui.canvas.Ctx, se: NSeal, fc: NFace, xf: NXf, t: f32) {
+    if !se.seal_on { return }
+    let p = se.pose.p
+    let r = n_eff_radii(se, t)
+    let ls = xf.ls
+    let hls = se.pose.hs * ls
+    // Body rings (table order).
+    let ring_c = SEAL_RING_C()
+    for i in 0..22u64 {
+        let u = RING_U[i]
+        let phi = RING_PHI[i]
+        let s = RING_S[i]
+        let a_deg = phi + se.roll
+        let ca = std.f32.cos(a_deg * PI / 180.0)
+        if ca <= 0.10 { continue }
+        let sa = std.f32.sin(a_deg * PI / 180.0)
+        let (sx, sy) = n_spine(p, u)
+        let (tx, ty) = n_spine_tan(p, u)
+        let nx = -ty
+        let ny = tx
+        let rr = n_radius(r, u)
+        let cxp = sx + nx * rr * 0.86 * sa
+        let cyp = sy + ny * rr * 0.86 * sa
+        let cp = n_xfpt(xf, cxp, cyp)
+        let (utx, uty) = n_xf_unit(xf, tx, ty)
+        let (unx, uny) = n_xf_unit(xf, nx, ny)
+        let alpha = 0.58 * n_sstep(0.10, 0.45, ca)
+        n_emit_arc(mut c, cp.x, cp.y, utx, uty, unx, uny, s * ls, s * ca * ls, 0.0, TAU, 6u64, n_style(3.2 * ls, ring_c, alpha))
+    }
+    // Crown rings when yaw faces away.
+    let cosy = std.f32.cos(se.yaw * PI / 180.0)
+    let hc = n_xfpt(xf, se.pose.hx, se.pose.hy)
+    if cosy < -0.001 {
+        let crown: [f32; 6] = [-24.0, -18.0, 20.0, -30.0, 4.0, 16.0]
+        let st_r = n_style(3.2 * hls, ring_c, 0.50 * (0.0 - cosy))
+        for i in 0..3u64 {
+            let cx = hc.x + crown[i * 2u64] * hls
+            let cy = hc.y + crown[i * 2u64 + 1u64] * hls
+            n_emit_arc(mut c, cx, cy, 1.0, 0.0, 0.0, 1.0, 11.0 * hls, 11.0 * hls, 0.0, TAU, 4u64, st_r)
+        }
+    }
+    // Whiskers (2 quadratic sub-strokes each, 5 per visible pad).
+    let wy0: [f32; 5] = [-8.0, -3.0, 2.0, 7.0, 11.0]
+    let wyc: [f32; 5] = [-22.0, -10.0, 1.0, 12.0, 20.0]
+    let wxt: [f32; 5] = [74.0, 86.0, 90.0, 82.0, 66.0]
+    let wyt: [f32; 5] = [-30.0, -13.0, 5.0, 23.0, 38.0]
+    let wc = WHISKER_C()
+    for sgn_i in 0..2u64 {
+        let g: f32 = if sgn_i == 0u64 { 1.0 } else { 0.0 - 1.0 }
+        let pft = n_feat(se, g * 22.0, 26.0, 84.0)
+        if pft.z <= 8.0 { continue }
+        let px = (pft.x - se.pose.hx) / se.pose.hs
+        let py = (pft.y - se.pose.hy) / se.pose.hs
+        let ph: f32 = if g < 0.0 { 1.3 } else { 0.0 }
+        for i in 0..5u64 {
+            let offy = fc.wamp * std.f32.sin(fc.wphase + 0.9 * i.to_f32() + ph)
+            let pr = n_xfpt(xf, se.pose.hx + (px + g * 8.0) * se.pose.hs, se.pose.hy + (py + wy0[i]) * se.pose.hs)
+            let pc = n_xfpt(xf, se.pose.hx + (px + g * 40.0) * se.pose.hs, se.pose.hy + (py + wyc[i] + 0.35 * offy) * se.pose.hs)
+            let pt = n_xfpt(xf, se.pose.hx + (px + g * wxt[i]) * se.pose.hs, se.pose.hy + (py + wyt[i] + offy) * se.pose.hs)
+            let c01 = ui.canvas.Pt.new((pr.x + pc.x) * 0.5, (pr.y + pc.y) * 0.5)
+            let c12 = ui.canvas.Pt.new((pc.x + pt.x) * 0.5, (pc.y + pt.y) * 0.5)
+            let mid = ui.canvas.Pt.new((pr.x + 2.0 * pc.x + pt.x) * 0.25, (pr.y + 2.0 * pc.y + pt.y) * 0.25)
+            c.quad_bezier(pr, c01, mid, n_style(1.9 * hls, wc, 0.82))
+            c.quad_bezier(mid, c12, pt, n_style(1.0 * hls, wc, 0.82))
+        }
+    }
+    // Flipper claws (both front flippers, 5 each, fanned around control->tip).
+    let fan: [f32; 5] = [-32.0, -16.0, 0.0, 16.0, 32.0]
+    let cl = CLAW_C()
+    for fi in 0..2u64 {
+        let f: [f32; 6] = if fi == 0u64 { se.pose.fl } else { se.pose.fr }
+        let ddx = f[4] - f[2]
+        let ddy = f[5] - f[3]
+        let dl = std.f32.sqrt(ddx * ddx + ddy * ddy)
+        if dl < 0.0001 { continue }
+        let dx = ddx / dl
+        let dy = ddy / dl
+        for i in 0..5u64 {
+            let ar = fan[i] * PI / 180.0
+            let ca = std.f32.cos(ar)
+            let sa = std.f32.sin(ar)
+            let rx = dx * ca - dy * sa
+            let ry = dx * sa + dy * ca
+            let sx = f[4] + rx * 7.0
+            let sy = f[5] + ry * 7.0
+            let ps = n_xfpt(xf, sx, sy)
+            let pe = n_xfpt(xf, sx + rx * 9.0, sy + ry * 9.0)
+            c.line(ps, pe, n_style(2.4 * ls, cl, 0.90))
+        }
+    }
+    // Closed eyelids (blink > 0.90).
+    if fc.blink > 0.90 {
+        let a = n_sstep(0.90, 1.0, fc.blink)
+        let eye_c = EYE_C()
+        for sgn_i in 0..2u64 {
+            let sgn: f32 = if sgn_i == 0u64 { 1.0 } else { 0.0 - 1.0 }
+            let ft = n_feat(se, sgn * 40.0, -8.0, 66.0)
+            if ft.z <= 8.0 { continue }
+            let pe = n_xfpt(xf, ft.x, ft.y)
+            let a0 = ui.canvas.Pt.new(pe.x - 18.0 * ft.wf * hls, pe.y + 1.0 * hls)
+            let a1 = ui.canvas.Pt.new(pe.x, pe.y + 10.0 * hls)
+            let a2 = ui.canvas.Pt.new(pe.x + 18.0 * ft.wf * hls, pe.y + 1.0 * hls)
+            c.quad_bezier(a0, a1, a2, n_style(4.0 * hls, eye_c, a))
+        }
+    }
+    // Mouth: centre line + two curves, MOUTH alpha 0.50.
+    let m0 = n_feat(se, 0.0, 20.0, 108.0)
+    let m1 = n_feat(se, 0.0, 34.0, 100.0)
+    if m0.z > 8.0 && m1.z > 8.0 {
+        let q0 = n_xfpt(xf, m0.x, m0.y)
+        let q1 = n_xfpt(xf, m1.x, m1.y)
+        let mc_c = MOUTH_C()
+        c.line(q0, q1, n_style(2.2 * hls, mc_c, 0.50))
+        for sgn_i in 0..2u64 {
+            let sgn: f32 = if sgn_i == 0u64 { 1.0 } else { 0.0 - 1.0 }
+            let mc = n_feat(se, sgn * 9.0, 39.0, 96.0)
+            let me = n_feat(se, sgn * 19.0, 37.0, 88.0)
+            if mc.z > 8.0 && me.z > 8.0 {
+                let c2 = n_xfpt(xf, mc.x, mc.y)
+                let e2 = n_xfpt(xf, me.x, me.y)
+                c.quad_bezier(q1, c2, e2, n_style(2.2 * hls, mc_c, 0.50))
+            }
+        }
+    }
+}
+
+// Waterline / heave collar arcs (strokes in the top layer's canvas).
+priv fn n_collar_strokes(mut c: ui.canvas.Ctx, n: u64, f: f32, se: NSeal, xf: NXf, cam: NCam, hop: f32) {
+    if se.collar <= 0.002 { return }
+    let ink = COLLAR_ARC_C()
+    if se.clip == 1u8 {
+        let m = n_collar_mix(f)
+        let ax = n_lerp(80.0, 98.0, m) * cam.z
+        let ay = n_lerp(12.0, 15.0, m) * cam.z
+        let cp = n_wp(790.0, 960.0, cam, hop)
+        n_emit_arc(mut c, cp.x, cp.y, 1.0, 0.0, 0.0, 1.0, ax, ay, PI, PI + PI, 4u64, n_style(2.4 * cam.z, ink, 0.55 * se.collar))
+    } else if n >= 228u64 && n <= 235u64 {
+        let cp = n_xfpt(xf, 84.0, -84.0)
+        let rot = std.f32.atan2(xf.yx, xf.xx)
+        let cr = std.f32.cos(rot)
+        let sr = std.f32.sin(rot)
+        n_emit_arc(mut c, cp.x, cp.y, cr, sr, -sr, cr, 76.0 * xf.ls, 40.0 * xf.ls, PI, PI + PI, 4u64, n_style(2.4 * xf.ls, ink, 0.55 * se.collar))
+    }
+}
+
+// ---- World-track helpers -------------------------------------------------------------------
+priv const T_ERASE_A: [NK; 3] = [
+    NK { f: 0.0, v: -230.0, e: E_L }
+    NK { f: 267.0, v: -230.0, e: E_L }
+    NK { f: 270.0, v: -145.0, e: E_S }
+]
+priv fn n_erase_a(f: f32) -> f32 {
+    if f < 270.0 { return n_kf(T_ERASE_A, f) }
+    if f < 297.0 { return n_slot_x(f) + 20.0 }
+    if f < 301.0 { return n_lerp(185.0, 230.0, n_sstep(0.0, 1.0, (f - 297.0) / 4.0)) }
+    230.0
+}
+priv fn n_erase_b(f: f32) -> f32 {
+    if f < 297.0 { return 230.0 }
+    if f < 301.0 { return n_lerp(230.0, 85.0, n_sstep(0.0, 1.0, (f - 297.0) / 4.0)) }
+    if f < 322.0 { return n_slot_x(f) - 80.0 }
+    if f < 326.0 { return n_lerp(-140.0, -150.0, n_sstep(0.0, 1.0, (f - 322.0) / 4.0)) }
+    if f < 336.0 { return -150.0 }
+    if f < 344.0 { return n_lerp(-150.0, -230.0, n_sstep(0.0, 1.0, (f - 336.0) / 8.0)) }
+    -230.0
+}
+priv fn n_night(f: f32) -> f32 {
+    if f <= 60.0 { return 0.0 }
+    if f >= 552.0 { return 1.0 }
+    n_sstep(0.0, 1.0, (f - 60.0) / 492.0)
+}
+priv fn n_star_gain(f: f32) -> f32 {
+    if f <= 240.0 { return 0.45 }
+    if f >= 570.0 { return 1.0 }
+    n_lerp(0.45, 1.0, n_sstep(0.0, 1.0, (f - 240.0) / 330.0))
+}
+priv fn n_amber(f: f32) -> f32 {
+    if f <= 360.0 { return 0.35 }
+    if f >= 570.0 { return 0.65 }
+    n_lerp(0.35, 0.65, n_sstep(0.0, 1.0, (f - 360.0) / 210.0))
+}
+priv const T_POWDER: [NK; 4] = [
+    NK { f: 0.0, v: 0.0, e: E_L }
+    NK { f: 449.0, v: 0.0, e: E_L }
+    NK { f: 453.0, v: 1.0, e: E_CO }
+    NK { f: 510.0, v: 0.35, e: E_QO }
+]
+priv const T_RIPPLE_W: [NK; 15] = [
+    NK { f: 0.0, v: 0.25, e: E_L }
+    NK { f: 42.0, v: 0.25, e: E_L }
+    NK { f: 46.0, v: 0.80, e: E_CO }
+    NK { f: 90.0, v: 0.30, e: E_QO }
+    NK { f: 222.0, v: 0.30, e: E_L }
+    NK { f: 228.0, v: 1.0, e: E_CO }
+    NK { f: 262.0, v: 0.25, e: E_QO }
+    NK { f: 524.0, v: 0.25, e: E_L }
+    NK { f: 528.0, v: 1.0, e: E_CO }
+    NK { f: 540.0, v: 0.60, e: E_L }
+    NK { f: 544.0, v: 0.85, e: E_CO }
+    NK { f: 585.0, v: 0.25, e: E_QO }
+    NK { f: 668.0, v: 0.25, e: E_L }
+    NK { f: 671.0, v: 0.50, e: E_CO }
+    NK { f: 700.0, v: 0.25, e: E_QO }
+]
+priv fn n_city_lit(f: f32) -> f32 {
+    if f <= 552.0 { return 0.0 }
+    if f >= 666.0 { return 1.0 }
+    (f - 552.0) / 114.0
+}
+
+// Face tracks.
+priv const T_BLINK: [NK; 41] = [
+    NK { f: 0.0, v: 0.0, e: E_L }
+    NK { f: 21.0, v: 0.0, e: E_L }
+    NK { f: 24.0, v: 1.0, e: E_S }
+    NK { f: 25.0, v: 1.0, e: E_L }
+    NK { f: 29.0, v: 0.0, e: E_S }
+    NK { f: 93.0, v: 0.0, e: E_L }
+    NK { f: 96.0, v: 1.0, e: E_S }
+    NK { f: 97.0, v: 1.0, e: E_L }
+    NK { f: 101.0, v: 0.0, e: E_S }
+    NK { f: 178.0, v: 0.0, e: E_L }
+    NK { f: 185.0, v: 1.0, e: E_S }
+    NK { f: 188.0, v: 1.0, e: E_L }
+    NK { f: 197.0, v: 0.0, e: E_S }
+    NK { f: 261.0, v: 0.0, e: E_L }
+    NK { f: 267.0, v: 1.0, e: E_S }
+    NK { f: 322.0, v: 1.0, e: E_L }
+    NK { f: 329.0, v: 0.0, e: E_S }
+    NK { f: 412.0, v: 0.0, e: E_L }
+    NK { f: 415.0, v: 1.0, e: E_S }
+    NK { f: 416.0, v: 1.0, e: E_L }
+    NK { f: 420.0, v: 0.0, e: E_S }
+    NK { f: 460.0, v: 0.0, e: E_L }
+    NK { f: 463.0, v: 1.0, e: E_S }
+    NK { f: 464.0, v: 1.0, e: E_L }
+    NK { f: 468.0, v: 0.0, e: E_S }
+    NK { f: 549.0, v: 0.0, e: E_L }
+    NK { f: 552.0, v: 1.0, e: E_S }
+    NK { f: 553.0, v: 1.0, e: E_L }
+    NK { f: 557.0, v: 0.0, e: E_S }
+    NK { f: 609.0, v: 0.0, e: E_L }
+    NK { f: 612.0, v: 1.0, e: E_S }
+    NK { f: 613.0, v: 1.0, e: E_L }
+    NK { f: 617.0, v: 0.0, e: E_S }
+    NK { f: 666.0, v: 0.0, e: E_L }
+    NK { f: 669.0, v: 1.0, e: E_S }
+    NK { f: 674.0, v: 1.0, e: E_L }
+    NK { f: 681.0, v: 0.0, e: E_S }
+    NK { f: 740.0, v: 0.0, e: E_L }
+    NK { f: 747.0, v: 1.0, e: E_S }
+    NK { f: 750.0, v: 1.0, e: E_L }
+    NK { f: 761.0, v: 0.0, e: E_S }
+]
+priv const T_WIDE: [NK; 12] = [
+    NK { f: 0.0, v: 0.0, e: E_L }
+    NK { f: 210.0, v: 0.0, e: E_L }
+    NK { f: 215.0, v: 0.25, e: E_CO }
+    NK { f: 225.0, v: 0.0, e: E_S }
+    NK { f: 432.0, v: 0.0, e: E_L }
+    NK { f: 436.0, v: 1.0, e: E_CO }
+    NK { f: 458.0, v: 1.0, e: E_L }
+    NK { f: 468.0, v: 0.20, e: E_S }
+    NK { f: 479.0, v: 0.0, e: E_S }
+    NK { f: 540.0, v: 0.0, e: E_L }
+    NK { f: 543.0, v: 0.35, e: E_CO }
+    NK { f: 555.0, v: 0.0, e: E_S }
+]
+priv const T_GX: [NK; 23] = [
+    NK { f: 0.0, v: 0.0, e: E_L }
+    NK { f: 210.0, v: 0.0, e: E_L }
+    NK { f: 215.0, v: 0.90, e: E_CO }
+    NK { f: 226.0, v: 0.90, e: E_L }
+    NK { f: 234.0, v: -0.30, e: E_S }
+    NK { f: 258.0, v: -0.30, e: E_L }
+    NK { f: 270.0, v: 0.0, e: E_S }
+    NK { f: 336.0, v: 0.0, e: E_L }
+    NK { f: 342.0, v: 0.80, e: E_S }
+    NK { f: 348.0, v: 0.80, e: E_L }
+    NK { f: 351.0, v: 0.0, e: E_CO }
+    NK { f: 356.0, v: 0.0, e: E_L }
+    NK { f: 359.0, v: 0.80, e: E_CO }
+    NK { f: 378.0, v: 0.80, e: E_L }
+    NK { f: 398.0, v: 0.80, e: E_S }
+    NK { f: 473.0, v: 0.80, e: E_L }
+    NK { f: 479.0, v: -0.50, e: E_S }
+    NK { f: 490.0, v: 0.0, e: E_S }
+    NK { f: 537.0, v: 0.0, e: E_H }
+    NK { f: 566.0, v: 0.0, e: E_L }
+    NK { f: 571.0, v: 0.0, e: E_CO }
+    NK { f: 584.0, v: 0.0, e: E_L }
+    NK { f: 590.0, v: 0.0, e: E_S }
+]
+priv const T_GY: [NK; 23] = [
+    NK { f: 0.0, v: 0.0, e: E_L }
+    NK { f: 210.0, v: 0.0, e: E_L }
+    NK { f: 215.0, v: 0.25, e: E_CO }
+    NK { f: 226.0, v: 0.25, e: E_L }
+    NK { f: 234.0, v: 0.50, e: E_S }
+    NK { f: 258.0, v: 0.50, e: E_L }
+    NK { f: 270.0, v: 0.0, e: E_S }
+    NK { f: 336.0, v: 0.0, e: E_L }
+    NK { f: 342.0, v: 0.15, e: E_S }
+    NK { f: 348.0, v: 0.15, e: E_L }
+    NK { f: 351.0, v: 0.0, e: E_CO }
+    NK { f: 356.0, v: 0.0, e: E_L }
+    NK { f: 359.0, v: 0.15, e: E_CO }
+    NK { f: 378.0, v: 0.15, e: E_L }
+    NK { f: 398.0, v: 0.0, e: E_S }
+    NK { f: 473.0, v: 0.0, e: E_L }
+    NK { f: 479.0, v: 0.30, e: E_S }
+    NK { f: 490.0, v: -0.30, e: E_S }
+    NK { f: 537.0, v: 0.0, e: E_H }
+    NK { f: 566.0, v: 0.0, e: E_L }
+    NK { f: 571.0, v: -0.70, e: E_CO }
+    NK { f: 584.0, v: -0.70, e: E_L }
+    NK { f: 590.0, v: 0.0, e: E_S }
+]
+priv const T_NOSTRIL: [NK; 11] = [
+    NK { f: 0.0, v: 0.15, e: E_L }
+    NK { f: 45.0, v: 0.15, e: E_L }
+    NK { f: 48.0, v: 1.0, e: E_CO }
+    NK { f: 60.0, v: 0.15, e: E_S }
+    NK { f: 358.0, v: 0.15, e: E_L }
+    NK { f: 361.0, v: 1.0, e: E_CO }
+    NK { f: 370.0, v: 0.15, e: E_S }
+    NK { f: 660.0, v: 0.15, e: E_L }
+    NK { f: 667.0, v: 0.60, e: E_S }
+    NK { f: 670.0, v: 1.0, e: E_CO }
+    NK { f: 688.0, v: 0.15, e: E_S }
+]
+priv const T_NOSESNOW: [NK; 5] = [
+    NK { f: 0.0, v: 0.0, e: E_L }
+    NK { f: 297.0, v: 0.0, e: E_L }
+    NK { f: 312.0, v: 1.0, e: E_S }
+    NK { f: 360.0, v: 1.0, e: E_L }
+    NK { f: 365.0, v: 0.0, e: E_CO }
+]
+priv const T_WAMP: [NK; 16] = [
+    NK { f: 0.0, v: 0.8, e: E_L }
+    NK { f: 46.0, v: 0.8, e: E_L }
+    NK { f: 49.0, v: 3.0, e: E_CO }
+    NK { f: 64.0, v: 0.8, e: E_QO }
+    NK { f: 236.0, v: 0.8, e: E_L }
+    NK { f: 238.0, v: 4.0, e: E_CO }
+    NK { f: 262.0, v: 0.8, e: E_QO }
+    NK { f: 359.0, v: 0.8, e: E_L }
+    NK { f: 362.0, v: 4.0, e: E_CO }
+    NK { f: 374.0, v: 0.8, e: E_QO }
+    NK { f: 449.0, v: 0.8, e: E_L }
+    NK { f: 451.0, v: 6.0, e: E_CO }
+    NK { f: 466.0, v: 0.8, e: E_QO }
+    NK { f: 668.0, v: 0.8, e: E_L }
+    NK { f: 671.0, v: 9.0, e: E_CO }
+    NK { f: 695.0, v: 0.8, e: E_QO }
+]
+priv fn n_wphase(t: f32) -> f32 {
+    3.77 * t + 46.0 * n_clamp(t - 22.3, 0.0, 0.9) + 30.0 * n_clamp(t - 15.0, 0.0, 0.5)
+}
+priv fn n_face_state(f: f32, t: f32) -> NFace {
+    NFace {
+        blink: n_kf(T_BLINK, f)
+        wide: n_kf(T_WIDE, f)
+        gx: n_kf(T_GX, f)
+        gy: n_kf(T_GY, f)
+        nostril: n_kf(T_NOSTRIL, f)
+        nose_snow: n_kf(T_NOSESNOW, f)
+        wamp: n_kf(T_WAMP, f)
+        wphase: n_wphase(t)
+    }
+}
+
+// Breath events: (start frame, life, scale).
+priv const BREATH_START: [u64; 3] = [47u64, 360u64, 669u64]
+priv const BREATH_LIFE: [u64; 3] = [36u64, 14u64, 42u64]
+priv const BREATH_SCALE: [f32; 3] = [1.0, 0.75, 1.45]
+
+priv fn n_nose_anchor(fstart: f32) -> (f32, f32, f32) {
+    let n = fstart.to_u64()
+    let t0 = fstart / 30.0
+    let se = n_seal_state(n, t0)
+    let yr = se.yaw * PI / 180.0
+    let pr = se.pitch * PI / 180.0
+    let fz = 111.0
+    let x1 = fz * std.f32.sin(yr)
+    let z1 = fz * std.f32.cos(yr)
+    let y2 = 10.0 * std.f32.cos(pr) - z1 * std.f32.sin(pr)
+    let lx = se.pose.hx + x1 * se.pose.hs
+    let ly = se.pose.hy + y2 * se.pose.hs
+    let rr = se.rot * PI / 180.0
+    let cr = std.f32.cos(rr)
+    let sr = std.f32.sin(rr)
+    let wx = se.x + se.scale * (cr * lx - sr * ly)
+    let wy = se.y - se.hop_z + se.scale * (sr * lx + cr * ly)
+    (wx, wy, se.pose.hs)
+}
+
+// ---- FX fills: splash, belly powder, collar fill, breath -------------------------------------
+priv fn n_draw_splash(mut st: bloodshot.Stage, f: f32, cam: NCam, hop: f32) {
+    let starts: [f32; 4] = [42.0, 226.0, 525.0, 540.0]
+    let lives: [f32; 4] = [15.0, 16.0, 20.0, 14.0]
+    let gains: [f32; 4] = [0.45, 0.90, 1.30, 0.50]
+    let col = SPLASH_C()
+    for e in 0..4u64 {
+        let s = (f - starts[e]) / lives[e]
+        if s < 0.0 || s >= 1.0 { continue }
+        let g = gains[e]
+        let ga = std.f32.min(1.0, g)
+        let a = 0.75 * (1.0 - s) * ga
+        for i in 0..14u64 {
+            let ang = (-165.0 + 150.0 * i.to_f32() / 13.0) * PI / 180.0
+            let mod5 = ((i * 7u64) % 5u64).to_f32()
+            let dist = (45.0 + 35.0 * mod5 / 4.0) * s * g
+            let wx = 790.0 + std.f32.cos(ang) * dist
+            let wy = 960.0 + std.f32.sin(ang) * dist + 70.0 * s * s * g
+            let rr = 3.0 + ((i * 3u64) % 4u64).to_f32()
+            let p = n_wp(wx, wy, cam, hop)
+            n_disc(mut st, p.x, p.y, rr * cam.z, 8u64, col, a)
+        }
+    }
+}
+
+priv fn n_draw_powder(mut st: bloodshot.Stage, f: f32, cam: NCam, hop: f32) {
+    let starts: [f32; 7] = [237.0, 248.0, 258.0, 297.0, 322.0, 344.0, 490.0]
+    let cxs: [f32; 7] = [610.0, 540.0, 552.0, 963.0, 727.0, 632.0, 650.0]
+    let cys: [f32; 7] = [1120.0, 1235.0, 1375.0, 1410.0, 1410.0, 1410.0, 1500.0]
+    let col = FLAKE_C()
+    for e in 0..7u64 {
+        let s = (f - starts[e]) / 10.0
+        if s < 0.0 || s >= 1.0 { continue }
+        let a = 0.55 * (1.0 - s)
+        for i in 0..9u64 {
+            let ang = (-170.0 + 160.0 * i.to_f32() / 8.0) * PI / 180.0
+            let mod4 = ((i * 5u64) % 4u64).to_f32()
+            let dist = (18.0 + 28.0 * mod4 / 3.0) * s
+            let wx = cxs[e] + std.f32.cos(ang) * dist
+            let wy = cys[e] + std.f32.sin(ang) * dist + 30.0 * s * s
+            let rr = 3.0 + 4.0 * ((i * 3u64) % 5u64).to_f32() / 4.0
+            let p = n_wp(wx, wy, cam, hop)
+            n_disc(mut st, p.x, p.y, rr * cam.z, 8u64, col, a)
+        }
+    }
+}
+
+priv fn n_collar_mix(f: f32) -> f32 {
+    if f < 42.0 { return 0.0 }
+    if f < 54.0 { return 1.0 - std.f32.pow(1.0 - (f - 42.0) / 12.0, 3.0) }
+    if f < 537.0 { return 1.0 }
+    if f < 540.0 { return 0.0 }
+    if f < 548.0 { return 1.0 - std.f32.pow(1.0 - (f - 540.0) / 8.0, 3.0) }
+    1.0
+}
+
+priv fn n_draw_collar_fill(mut st: bloodshot.Stage, n: u64, f: f32, se: NSeal, xf: NXf, cam: NCam, hop: f32) {
+    if se.collar <= 0.002 { return }
+    if se.clip == 1u8 {
+        let m = n_collar_mix(f)
+        let ax = n_lerp(80.0, 98.0, m) * cam.z
+        let ay = n_lerp(12.0, 15.0, m) * cam.z
+        let cp = n_wp(790.0, 960.0, cam, hop)
+        n_ellipse(mut st, cp.x, cp.y, ax, ay, 0.0, 24u64, WATER_C(), 0.90 * se.collar)
+    } else if n >= 228u64 && n <= 235u64 {
+        let cp = n_xfpt(xf, 84.0, -84.0)
+        let rot = std.f32.atan2(xf.yx, xf.xx)
+        n_ellipse(mut st, cp.x, cp.y, 76.0 * xf.ls, 40.0 * xf.ls, rot, 24u64, WATER_C(), 0.90 * se.collar)
+    }
+}
+
+priv fn n_draw_breath(mut st: bloodshot.Stage, n: u64, cam: NCam, hop: f32) {
+    let ev = 99u64
+    let b: f32 = 0.0
+    let bscale: f32 = 1.0
+    for i in 0..3u64 {
+        let st0 = BREATH_START[i]
+        let life = BREATH_LIFE[i]
+        if n > st0 && n < st0 + life {
+            ev = i
+            b = (n - st0).to_f32() / life.to_f32()
+            bscale = BREATH_SCALE[i]
+        }
+    }
+    if ev == 99u64 { return }
+    let (ax0, ay0, hs0) = n_nose_anchor(BREATH_START[ev].to_f32())
+    let ox: [f32; 7] = [-34.0, -16.0, 4.0, 24.0, 42.0, -4.0, 18.0]
+    let oy: [f32; 7] = [-10.0, -22.0, -28.0, -20.0, -8.0, -46.0, -54.0]
+    let r0: [f32; 7] = [7.0, 8.0, 9.0, 8.0, 6.0, 7.0, 6.0]
+    let r1: [f32; 7] = [30.0, 36.0, 40.0, 35.0, 28.0, 34.0, 30.0]
+    let al: [f32; 7] = [0.24, 0.28, 0.30, 0.27, 0.22, 0.20, 0.16]
+    let env = n_sstep(0.0, 0.12, b) * (1.0 - n_sstep(0.45, 1.0, b))
+    if env <= 0.002 { return }
+    let col = BREATH_C()
+    let grow = 0.25 + 1.35 * b
+    for i in 0..7u64 {
+        let wx = ax0 + bscale * hs0 * ox[i] * grow
+        let wy = ay0 + bscale * hs0 * oy[i] * grow - 26.0 * b
+        let rr = bscale * hs0 * n_lerp(r0[i], r1[i], b)
+        let a = al[i] * env * 0.30
+        let p = n_wp(wx, wy, cam, hop)
+        let rls = rr * cam.z
+        n_disc(mut st, p.x, p.y, rls, 12u64, col, a)
+        n_disc(mut st, p.x, p.y, rls * 0.75, 10u64, col, a)
+        n_disc(mut st, p.x, p.y, rls * 0.50, 10u64, col, a)
+        n_disc(mut st, p.x, p.y, rls * 0.28, 8u64, col, a)
+    }
+}
+
+// ---- Snow burst (strokes) / cloud / foreground flakes (fills) --------------------------------
+priv fn n_hash(i: u64, k: u64) -> f32 {
+    n_fract(std.f32.sin(i.to_f32() * 12.9898 + k.to_f32() * 78.233 + 1.37) * 43758.5453)
+}
+
+priv const T_HANG: [NK; 6] = [
+    NK { f: 0.0, v: 0.0, e: E_L }
+    NK { f: 449.0, v: 0.0, e: E_L }
+    NK { f: 450.0, v: 0.80, e: E_H }
+    NK { f: 452.0, v: 1.0, e: E_L }
+    NK { f: 462.0, v: 1.0, e: E_L }
+    NK { f: 474.0, v: 0.30, e: E_S }
+]
+priv const T_HANG2: [NK; 2] = [
+    NK { f: 474.0, v: 0.30, e: E_S }
+    NK { f: 486.0, v: 0.0, e: E_S }
+]
+priv fn n_hang_alpha(f: f32) -> f32 {
+    if f <= 474.0 { return n_kf(T_HANG, f) }
+    n_kf(T_HANG2, f)
+}
+
+// Emit burst/name flakes [i0, i1) as round-cap dot strokes (width = 2 * radius).
+priv fn n_emit_flake_dots(
+    mut c: ui.canvas.Ctx, i0: u64, i1: u64, n: u64, f: f32, t: f32, cam: NCam, hop: f32,
+    name_warm: f32, name_form: f32,
+) {
+    if n < 450u64 { return }
+    let flake = FLAKE_C()
+    let amber = AMBER_NAME_C()
+    let col = n_mixc(flake, amber, name_warm)
+    let pre = 0.10 * n_sstep(0.0, 1.0, ui.clamp01((f - 489.0) / 36.0))
+    let drift = 14.0 * n_sstep(0.0, 1.0, ui.clamp01((f - 480.0) / 60.0))
+    let dim = 1.0 - 0.75 * n_sstep(0.82, 1.0, name_form)
+    for i in i0..i1 {
+        let h1 = n_hash(i, 1u64)
+        let h2 = n_hash(i, 2u64)
+        let h3 = n_hash(i, 3u64)
+        let h4 = n_hash(i, 4u64)
+        let gx = NAME_PTS[i * 2u64]
+        let gy = NAME_PTS[i * 2u64 + 1u64]
+        let xi = ui.clamp01((gx - N_NAME_MIN_X) / (N_NAME_MAX_X - N_NAME_MIN_X))
+        let bi = 1.0 - std.f32.pow(1.0 - ui.clamp01((f - 450.0 - 6.0 * h1) / (30.0 + 14.0 * h4)), 3.0)
+        let gi = pre + (1.0 - pre) * n_ease(E_CIO, ui.clamp01((f - 525.0 - 8.0 * xi) / (14.0 + 2.0 * h4)))
+        let sx0 = 790.0 + (h1 - 0.5) * 330.0
+        let sy0 = 1410.0 + (h2 - 0.5) * 400.0
+        let hx = 110.0 + 860.0 * h3
+        let hy = 120.0 + 300.0 * h4
+        let rx0 = n_lerp(sx0, hx, bi)
+        let ry0 = n_lerp(sy0, hy, bi)
+        let fx0 = n_lerp(rx0, gx, gi)
+        let fy0 = n_lerp(ry0, gy, gi)
+        let bump = 22.0 * std.f32.sin(PI * gi)
+        let wx = fx0 + bump * std.f32.cos(TAU * h3)
+        let wy = fy0 + bump * std.f32.sin(TAU * h3)
+        let sway = bi * (1.0 - gi)
+        wx += sway * 7.0 * std.f32.sin(0.9 * t + TAU * h3)
+        wy += sway * (drift + 4.0 * std.f32.sin(0.7 * t + TAU * h4))
+        let r_local = n_lerp(2.0 + 1.8 * h1, 1.8 + 1.0 * h1, gi)
+        let a = (0.55 + 0.40 * h2) * (1.0 + 0.15 * gi * std.f32.sin(1.6 * t + TAU * h2))
+        if a > 1.0 { a = 1.0 }
+        a *= dim
+        if a <= 0.006 { continue }
+        let p = n_wp(wx, wy, cam, hop)
+        let w = 2.0 * r_local * cam.z
+        c.line(ui.canvas.Pt.new(p.x - 0.02, p.y), ui.canvas.Pt.new(p.x + 0.02, p.y), n_style(w, col, a))
+    }
+}
+
+priv fn n_draw_cloud(mut st: bloodshot.Stage, f: f32, cam: NCam, hop: f32) {
+    let hang_a = n_hang_alpha(f)
+    if hang_a <= 0.002 { return }
+    let cc = CLOUD_C()
+    for i in 0..26u64 {
+        let h1 = n_hash(i + 500u64, 11u64)
+        let h2 = n_hash(i + 500u64, 12u64)
+        let h3 = n_hash(i + 500u64, 13u64)
+        let wx = 790.0 + (h1 - 0.5) * 420.0
+        let wy = 1410.0 + (h2 - 0.5) * 360.0
+        let rr = 45.0 + 60.0 * h3
+        let p = n_wp(wx, wy, cam, hop)
+        n_disc(mut st, p.x, p.y, rr * cam.z, 24u64, cc, 0.16 * hang_a)
+    }
+}
+
+priv fn n_draw_fg_flakes(
+    mut st: bloodshot.Stage, t: f32,
+    bx: [f32; 11], by: [f32; 11], bw: [f32; 11], bh: [f32; 11], ta: [f32; 11],
+) {
+    let flake = FLAKE_C()
+    for i in 0..20u64 {
+        let fi = i.to_f32()
+        let ph = (0.06 + 0.05 * n_fract(0.73 * fi)) * t
+        let x = 1120.0 * n_fract(0.618 * fi) - 20.0 + 12.0 * std.f32.sin(0.8 * t + fi)
+        let y = 2000.0 * n_fract(0.371 * fi + ph) - 40.0
+        let r = 2.5 + 3.0 * n_fract(0.73 * fi)
+        let keep: f32 = 1.0
+        for k in 0..11u64 {
+            let tk = ta[k]
+            if tk <= 0.004 { continue }
+            let dxp = std.f32.max(bx[k] - x, std.f32.max(0.0, x - (bx[k] + bw[k])))
+            let dyp = std.f32.max(by[k] - y, std.f32.max(0.0, y - (by[k] + bh[k])))
+            let d = std.f32.max(dxp, dyp)
+            if d <= 12.0 {
+                keep *= 1.0 - tk
+            } else if d < 36.0 {
+                keep *= 1.0 - tk * (1.0 - n_sstep(0.0, 1.0, (d - 12.0) / 24.0))
+            }
+        }
+        let a = 0.35 * keep
+        if a <= 0.004 { continue }
+        n_disc(mut st, x, y, r, 6u64, flake, a)
+    }
+}
+
+priv fn n_draw_scrim(mut st: bloodshot.Stage, scrim: f32) {
+    if scrim <= 0.002 { return }
+    let sc = SCRIM_C()
+    let c0 = ui.Color { r: sc.r, g: sc.g, b: sc.b, a: 0.0 }
+    let c1 = ui.Color { r: sc.r, g: sc.g, b: sc.b, a: 1.0 }
+    let a = 0.62 * scrim
+    st.fill_quad_gradient(
+        ui.canvas.Pt.new(0.0, 1600.0), ui.canvas.Pt.new(1080.0, 1600.0),
+        ui.canvas.Pt.new(1080.0, 1730.0), ui.canvas.Pt.new(0.0, 1730.0),
+        c0, c0, c1, c1, a)
+    st.fill_quad_gradient(
+        ui.canvas.Pt.new(0.0, 1730.0), ui.canvas.Pt.new(1080.0, 1730.0),
+        ui.canvas.Pt.new(1080.0, 1920.0), ui.canvas.Pt.new(0.0, 1920.0),
+        c1, c1, c1, c1, a)
+}
+
+priv fn n_draw_name_glow(mut st: bloodshot.Stage, glow: f32) {
+    if glow <= 0.002 { return }
+    let amb = AMBER_C()
+    for i in 0..14u64 {
+        let x = 150.0 + 60.0 * i.to_f32()
+        n_disc(mut st, x, 205.0, 90.0, 28u64, amb, 0.018 * glow)
+    }
+}
+
+// Text helpers.
+priv fn n_tkey(base: str, suffix: str) -> str {
+    let s = std.text.with_capacity(base.len + suffix.len)
+    s.push(base)
+    s.push(suffix)
+    s
+}
+priv fn n_text_run(
+    mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, key: str, text: str,
+    x: f32, y: f32, size: f32, face: u8, rgb: ui.Color, alpha: f32,
+) {
+    let vis = alpha > 0.004
+    let a = if vis { alpha } else { 0.005 }
+    let ink = if vis { ui.Color { r: rgb.r, g: rgb.g, b: rgb.b, a: a } } else { ui.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.005 } }
+    let style = bloodshot.TypeStyle.new(size, face, ink).tracking(0.0)
+    let _ = stage.type_line(mut v, key, text, x, y, style)
+}
+priv fn n_text_line(
+    mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, key: str, text: str,
+    x: f32, y: f32, size: f32, face: u8, rgb: ui.Color, alpha: f32,
+) {
+    let sh = TEXT_SHADOW_C()
+    let sa = if alpha > 0.02 { 0.20 * alpha } else { 0.002 }
+    n_text_run(mut stage, mut v, n_tkey(key, "_s0"), text, x, y + 3.0, size, face, sh, sa)
+    n_text_run(mut stage, mut v, n_tkey(key, "_s1"), text, x + 2.0, y + 2.0, size, face, sh, sa)
+    n_text_run(mut stage, mut v, n_tkey(key, "_s2"), text, x - 2.0, y + 2.0, size, face, sh, sa)
+    n_text_run(mut stage, mut v, n_tkey(key, "_s3"), text, x, y + 5.0, size, face, sh, sa)
+    n_text_run(mut stage, mut v, key, text, x, y, size, face, rgb, alpha)
+}
+
+// ---- Text / scrim / text alpha tracks --------------------------------------------------------
+priv const T_SCRIM: [NK; 15] = [
+    NK { f: 0.0, v: 0.0, e: E_L }
+    NK { f: 6.0, v: 0.0, e: E_L }
+    NK { f: 12.0, v: 1.0, e: E_S }
+    NK { f: 216.0, v: 1.0, e: E_L }
+    NK { f: 228.0, v: 0.0, e: E_S }
+    NK { f: 261.0, v: 0.0, e: E_L }
+    NK { f: 273.0, v: 1.0, e: E_S }
+    NK { f: 327.0, v: 1.0, e: E_L }
+    NK { f: 339.0, v: 0.0, e: E_S }
+    NK { f: 372.0, v: 0.0, e: E_L }
+    NK { f: 384.0, v: 1.0, e: E_S }
+    NK { f: 426.0, v: 1.0, e: E_L }
+    NK { f: 438.0, v: 0.0, e: E_S }
+    NK { f: 558.0, v: 0.0, e: E_L }
+    NK { f: 573.0, v: 1.0, e: E_S }
+]
+priv const T_NAMEFORM: [NK; 2] = [
+    NK { f: 525.0, v: 0.0, e: E_L }
+    NK { f: 549.0, v: 1.0, e: E_L }
+]
+priv const T_NAMEWARM: [NK; 2] = [
+    NK { f: 534.0, v: 0.0, e: E_L }
+    NK { f: 558.0, v: 1.0, e: E_S }
+]
+priv const T_NAMEGLOW: [NK; 2] = [
+    NK { f: 540.0, v: 0.0, e: E_L }
+    NK { f: 570.0, v: 1.0, e: E_S }
+]
+priv const T_PHRASE: [NK; 2] = [
+    NK { f: 552.0, v: 0.0, e: E_L }
+    NK { f: 564.0, v: 1.0, e: E_S }
+]
+priv const T_GODOM: [NK; 2] = [
+    NK { f: 564.0, v: 0.0, e: E_L }
+    NK { f: 573.0, v: 1.0, e: E_S }
+]
+priv const CAP_START: [f32; 6] = [6.0, 48.0, 147.0, 267.0, 378.0, 681.0]
+priv const CAP_END: [f32; 6] = [36.0, 135.0, 216.0, 327.0, 426.0, 711.0]
+
+priv fn n_cap_alpha(i: u64, f: f32) -> f32 {
+    let s = CAP_START[i]
+    let o = CAP_END[i]
+    n_sstep(s, s + 6.0, f) * (1.0 - n_sstep(o, o + 6.0, f))
+}
+
+priv fn n_cap_text(i: u64) -> str {
+    if i == 0u64 { return CAP_L1 }
+    if i == 1u64 { return CAP_L2 }
+    if i == 2u64 { return CAP_L3 }
+    if i == 3u64 { return CAP_L4 }
+    if i == 4u64 { return CAP_L5 }
+    if i == 5u64 { return CAP_L6 }
+    if i == 6u64 { return CAP_L7 }
+    CAP_L8
+}
+
+// ---- Rig ------------------------------------------------------------------------------------
+@derive(Copy)
+priv struct NRig {
+    shader: bloodshot.gpu.ShaderId
+    params: bloodshot.gpu.CustomParams
+    name_x: f32
+    name_y: f32
+    name_size: f32
+    phrase_x: f32
+    phrase_y: f32
+    phrase_size: f32
+    godom_x: f32
+    godom_y: f32
+    godom_size: f32
+    name_face: u8
+    phrase_face: u8
+    godom_face: u8
+    cap_x: [f32; 8]
+    cap_y: [f32; 8]
+    box_x: [f32; 11]
+    box_y: [f32; 11]
+    box_w: [f32; 11]
+    box_h: [f32; 11]
+}
+
+// Shadow layers: 3 levels x single-tone sweep, each level its own opacity layer.
+priv fn n_shadow_layers(
+    mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, se: NSeal, f: f32, t: f32, cam: NCam, hop: f32,
+) {
+    let gate = n_kf(T_SHADOW_GATE, f)
+    let c = se.topple
+    let a_tot = n_lerp(0.42, n_lerp(0.30, 0.55, c), gate) * se.shadow_on * (1.0 - 0.45 * se.hop_z / 34.0)
+    let mult = a_tot / 0.42
+    let offx = 10.0 + 26.0 * (1.0 - c) * gate
+    let offy = 12.0 + 18.0 * (1.0 - c) * gate
+    let r = n_eff_radii(se, t)
+    let base_xf = n_make_xf(se, cam, hop)
+    let xf = NXf { ax: base_xf.ax + offx * cam.z, ay: base_xf.ay + offy * cam.z, ..base_xf }
+    let levels: [f32; 3] = [0.12, 0.14, 0.16]
+    let scales: [f32; 3] = [1.12, 1.06, 1.00]
+    for l in 0..3u64 {
+        let op = if se.seal_on { levels[l] * mult } else { 0.0 }
+        st.layer_begin(v, bloodshot.gpu.LayerTransform.identity().faded(op))
+        if op > 0.002 {
+            n_draw_shadow_level(mut st, xf, se.pose.p, r, scales[l])
+        }
+        st.layer_end(v)
+    }
+}
+
+priv fn n_seal_layer_close(mut st: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, clip: u8, cam: NCam, hop: f32) {
+    if clip == 1u8 {
+        let water_y = 960.0 + (960.0 - cam.y) * cam.z + hop
+        st.layer_effect(bloodshot.gpu.LayerEffect.mask(bloodshot.gpu.Mask {
+            shape: bloodshot.gpu.MaskShape.RoundedBox
+            center_x_px: 540.0
+            center_y_px: water_y - 700.0
+            half_width_px: 700.0
+            half_height_px: 700.0
+            corner_radius_px: 0.0
+            expansion_px: 0.0
+            feather_px: 4.0
+            invert: false
+            opacity: 1.0
+        }))
+    } else if clip == 2u8 {
+        let wp = n_wp(790.0, 885.0, cam, hop)
+        st.layer_effect(bloodshot.gpu.LayerEffect.mask(bloodshot.gpu.Mask {
+            shape: bloodshot.gpu.MaskShape.Ellipse
+            center_x_px: wp.x
+            center_y_px: wp.y
+            half_width_px: 116.0 * cam.z
+            half_height_px: 152.0 * cam.z
+            corner_radius_px: 0.0
+            expansion_px: 0.0
+            feather_px: 5.0
+            invert: true
+            opacity: 1.0
+        }))
+    }
+    st.layer_end(v)
+}
+
+// Seal layer content: ordered fills (shadow layer not here) + one stroke canvas on top.
+priv fn n_seal_layer(
+    mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, se: NSeal, fc: NFace, t: f32, cam: NCam, hop: f32,
+) {
+    let xf = n_make_xf(se, cam, hop)
+    let r = n_eff_radii(se, t)
+    let p = se.pose.p
+    if se.seal_on {
+        // Pre-body: tail + FR (non-F).
+        n_draw_tail(mut st, xf, se)
+        if !se.fflag { n_draw_flipper(mut st, xf, se.pose.fr) }
+        // Body sweep.
+        n_draw_body(mut st, xf, p, r)
+        // Belly.
+        n_draw_belly(mut st, xf, p, r, se.roll)
+        // Rings (strokes, in the canvas below) + FL (non-F) or both flippers (F).
+        if !se.fflag {
+            n_draw_flipper(mut st, xf, se.pose.fl)
+        } else {
+            n_draw_flipper(mut st, xf, se.pose.fl)
+            n_draw_flipper(mut st, xf, se.pose.fr)
+        }
+        // Head fills.
+        n_draw_head_fills(mut st, xf, se, fc)
+    }
+    // Seal stroke canvas (rings, crown, whiskers, claws, eyelids, mouth). Always declared.
+    let g = stage_place_canvas(mut st, mut v, "seal_strokes_p")
+    v.canvas("seal_strokes", ui.Size { w: 1080.0, h: 1920.0 }, { mut c, _ =>
+        let _ = n_seal_strokes(mut c, se, fc, xf, t)
+    })
+    v.end(move g)
+}
+
+priv fn stage_place_canvas(mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, key: str) -> ui.Group {
+    stage_place_canvas_impl(mut st, mut v, key)
+}
+priv fn stage_place_canvas_impl(mut st: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, key: str) -> ui.Group {
+    bloodshot.Stage.place_at(mut st, mut v, key, 0.0, 0.0, 1080.0, 1920.0)
+}
+
+impl bloodshot.Painter for NRig {
+    fn draw(r: NRig, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t_ns = sample.t_ns
+        let t = bloodshot.secs(t_ns)
+        let n = (t_ns * 30u64 + 500_000_000u64) / 1_000_000_000u64
+        let f = n.to_f32()
+        let cam = n_cam(f)
+        let hop = n_scene_hop(n)
+        // World params.
+        let erase_a = n_erase_a(f)
+        let erase_b = n_erase_b(f)
+        let seven_on: f32 = if n >= 452u64 { 1.0 } else { 0.0 }
+        let night = n_night(f)
+        let ripple_w = n_kf(T_RIPPLE_W, f)
+        let ripple_w_phase = 4.2 * t
+        let amber = n_amber(f)
+        let powder = n_kf(T_POWDER, f)
+        let star_gain = n_star_gain(f)
+        let city_lit = n_city_lit(f)
+        // 1. Full-frame world shader.
+        let params = bloodshot.gpu.CustomParams.zero()
+            .vec4(0, cam.x, cam.y, cam.z, erase_a)
+            .vec4(4, erase_b, seven_on, night, ripple_w)
+            .vec4(8, ripple_w_phase, amber, 0.34, 0.022)
+            .vec4(12, 0.26, powder, star_gain, hop)
+        stage.set_cinema_grade(bloodshot.gpu.CinemaGrade.studio_neutral())
+        stage.full_frame(r.shader.stamp(params), t)
+        // 2. City (base pass).
+        n_draw_city(mut stage, cam, hop, city_lit)
+        // State.
+        let se = n_seal_state(n, t)
+        let fc = n_face_state(f, t)
+        // 3. Seal shadow layers (always declared; opacity 0 -> skipped by the renderer).
+        n_shadow_layers(mut stage, mut v, se, f, t, cam, hop)
+        // 4. Seal layer (masked for clip_mode 1/2).
+        stage.layer_begin(v, bloodshot.gpu.LayerTransform.identity())
+        n_seal_layer(mut stage, mut v, se, fc, t, cam, hop)
+        n_seal_layer_close(mut stage, v, se.clip, cam, hop)
+        // Text / world tracks.
+        let scrim = n_kf(T_SCRIM, f)
+        let name_form = n_kf(T_NAMEFORM, f)
+        let name_warm = n_kf(T_NAMEWARM, f)
+        let name_glow = n_kf(T_NAMEGLOW, f)
+        let phrase_a = n_kf(T_PHRASE, f)
+        let godom_a = n_kf(T_GODOM, f)
+        let na = n_sstep(0.72, 1.0, name_form)
+        let a1 = n_cap_alpha(0u64, f)
+        let a2 = n_cap_alpha(1u64, f)
+        let a3 = n_cap_alpha(2u64, f)
+        let a4 = n_cap_alpha(3u64, f)
+        let a5 = n_cap_alpha(4u64, f)
+        let a6 = n_cap_alpha(5u64, f)
+        let ta: [f32; 11] = [na, phrase_a, godom_a, a1, a2, a2, a3, a3, a4, a5, a6]
+        // 5-10. Top layer: fx fills, cloud, fg flakes, scrim, glow, stroke canvases, overlay type.
+        stage.layer_begin(v, bloodshot.gpu.LayerTransform.identity())
+        let xf = n_make_xf(se, cam, hop)
+        n_draw_splash(mut stage, f, cam, hop)
+        n_draw_powder(mut stage, f, cam, hop)
+        n_draw_collar_fill(mut stage, n, f, se, xf, cam, hop)
+        n_draw_breath(mut stage, n, cam, hop)
+        n_draw_cloud(mut stage, f, cam, hop)
+        n_draw_fg_flakes(mut stage, t, r.box_x, r.box_y, r.box_w, r.box_h, ta)
+        n_draw_scrim(mut stage, scrim)
+        n_draw_name_glow(mut stage, name_glow)
+        // Collar arc strokes.
+        let g0 = stage_place_canvas(mut stage, mut v, "fx_strokes_p")
+        v.canvas("fx_strokes", ui.Size { w: 1080.0, h: 1920.0 }, { mut c, _ =>
+            let _ = n_collar_strokes(mut c, n, f, se, xf, cam, hop)
+        })
+        v.end(move g0)
+        // Burst / name flakes: 4 dot canvases (225 strokes each, within the 256-stroke canvas cap).
+        let g1 = stage_place_canvas(mut stage, mut v, "burst_p0")
+        v.canvas("burst_c0", ui.Size { w: 1080.0, h: 1920.0 }, { mut c, _ =>
+            let _ = n_emit_flake_dots(mut c, 0u64, 225u64, n, f, t, cam, hop, name_warm, name_form)
+        })
+        v.end(move g1)
+        let g2 = stage_place_canvas(mut stage, mut v, "burst_p1")
+        v.canvas("burst_c1", ui.Size { w: 1080.0, h: 1920.0 }, { mut c, _ =>
+            let _ = n_emit_flake_dots(mut c, 225u64, 450u64, n, f, t, cam, hop, name_warm, name_form)
+        })
+        v.end(move g2)
+        let g3 = stage_place_canvas(mut stage, mut v, "burst_p2")
+        v.canvas("burst_c2", ui.Size { w: 1080.0, h: 1920.0 }, { mut c, _ =>
+            let _ = n_emit_flake_dots(mut c, 450u64, 675u64, n, f, t, cam, hop, name_warm, name_form)
+        })
+        v.end(move g3)
+        let g4 = stage_place_canvas(mut stage, mut v, "burst_p3")
+        v.canvas("burst_c3", ui.Size { w: 1080.0, h: 1920.0 }, { mut c, _ =>
+            let _ = n_emit_flake_dots(mut c, 675u64, 900u64, n, f, t, cam, hop, name_warm, name_form)
+        })
+        v.end(move g4)
+        // Overlay type (always all lines; hidden alpha 0.005 keeps node order stable).
+        let name_rgb = n_mixc(TEXT_C(), AMBER_NAME_C(), name_warm)
+        let white = TEXT_C()
+        v.stack("text_overlay", ui.Box {
+            style: v.style(ui.Style { overlay: true })
+            w: ui.Sizing.Fill
+            h: ui.Sizing.Fill
+        }) { mut v =>
+            stage.bleed_begin(v)
+            n_text_line(mut stage, mut v, "name", NAME_TEXT, r.name_x, r.name_y, r.name_size, r.name_face, name_rgb, na)
+            n_text_line(mut stage, mut v, "phrase", PHRASE_TEXT, r.phrase_x, r.phrase_y, r.phrase_size, r.phrase_face, white, phrase_a)
+            n_text_line(mut stage, mut v, "godom", GODOM_TEXT, r.godom_x, r.godom_y, r.godom_size, r.godom_face, white, godom_a)
+            n_text_line(mut stage, mut v, "cap1", CAP_L1, r.cap_x[0], r.cap_y[0], 54.0, FACE_PTSANS, white, a1)
+            n_text_line(mut stage, mut v, "cap2a", CAP_L2, r.cap_x[1], r.cap_y[1], 54.0, FACE_PTSANS, white, a2)
+            n_text_line(mut stage, mut v, "cap2b", CAP_L3, r.cap_x[2], r.cap_y[2], 54.0, FACE_PTSANS, white, a2)
+            n_text_line(mut stage, mut v, "cap3a", CAP_L4, r.cap_x[3], r.cap_y[3], 54.0, FACE_PTSANS, white, a3)
+            n_text_line(mut stage, mut v, "cap3b", CAP_L5, r.cap_x[4], r.cap_y[4], 54.0, FACE_PTSANS, white, a3)
+            n_text_line(mut stage, mut v, "cap4", CAP_L6, r.cap_x[5], r.cap_y[5], 54.0, FACE_PTSANS, white, a4)
+            n_text_line(mut stage, mut v, "cap5", CAP_L7, r.cap_x[6], r.cap_y[6], 54.0, FACE_PTSANS, white, a5)
+            n_text_line(mut stage, mut v, "cap6", CAP_L8, r.cap_x[7], r.cap_y[7], 48.0, FACE_PTSANS, white, a6)
+            stage.bleed_end(v)
+        }
+        stage.layer_end(v)
+    }
+}
+
+// ---- Scene ----------------------------------------------------------------------------------
+priv fn n_line_metrics(s: str, size0: f32, max_adv: f32, face: u8, baseline: f32) -> (f32, f32, f32, f32, f32, f32, f32) needs { bloodshot.TextHost } {
+    let sz = size0
+    let a0 = bloodshot.exact_advance(s, sz, face)
+    if max_adv > 0.0 && a0 > max_adv { sz = sz * max_adv / a0 }
+    let adv = bloodshot.exact_advance(s, sz, face)
+    let fm = bloodshot.exact_font_metrics(sz, face)
+    let x = 540.0 - adv * 0.5
+    let top = baseline - fm.ascent
+    let ink = bloodshot.exact_ink(s, sz, face)
+    let bx = x + ink.x
+    let bw = ink.w
+    let by = baseline - (ink.y_from_base + ink.h)
+    let bh = ink.h
+    if bw < 1.0 || bh < 1.0 || !std.f32.is_finite(bw) || !std.f32.is_finite(bh) {
+        bx = x
+        bw = adv
+        by = baseline - fm.ascent
+        bh = fm.ascent + fm.descent
+    }
+    (sz, x, top, bx, by, bw, bh)
+}
+
+pub fn nerpa_2027_scene() -> bloodshot.Scene<NRig> needs { std.sys.Fs, bloodshot.TextHost, std.sys.Stdio } fails { bloodshot.Error } {
+    let marck_ok = bloodshot.register_font_file(MARCK_TTF, FACE_MARCK)
+    let pt_ok = bloodshot.register_font_face(PTSANS_TTC, "PTSans-Regular", FACE_PTSANS)
+    let serif_ok = bloodshot.register_font_face(PTSERIF_TTC, "PTSerif-Italic", FACE_PTSERIF_IT)
+    std.sys.Stdio.eprintln("nerpa_2027 fonts: marck=$marck_ok ptsans=$pt_ok ptserif_it=$serif_ok")
+
+    let shaders = bloodshot.gpu.ShaderTable {}
+    let shader = shaders.add(bloodshot.gpu.CustomShaderSpec {
+        id: 0u32
+        name: "nerpa_2027"
+        entry: "pe_world"
+        msl: MSL
+    })?
+
+    let fonts: Vec<bloodshot.FontSpec> = Vec.with_capacity(3)
+    fonts.push(bloodshot.FontSpec { slot: FACE_MARCK, spec: MARCK_TTF })
+    fonts.push(bloodshot.FontSpec { slot: FACE_PTSANS, spec: "PTSans-Regular" })
+    fonts.push(bloodshot.FontSpec { slot: FACE_PTSERIF_IT, spec: "PTSerif-Italic" })
+
+    let name_face: u8 = if marck_ok { FACE_MARCK } else { FACE_PTSERIF_IT }
+    let phrase_face: u8 = name_face
+    let godom_face: u8 = name_face
+    let scale_fb: f32 = if marck_ok { 1.0 } else { 0.88 }
+
+    let (name_size, name_x, name_y, b0x, b0y, b0w, b0h) = n_line_metrics(NAME_TEXT, 176.0 * scale_fb, 860.0, name_face, 250.0)
+    let (ph_size, ph_x, ph_y, b1x, b1y, b1w, b1h) = n_line_metrics(PHRASE_TEXT, 92.0 * scale_fb, 800.0, phrase_face, 372.0)
+    let (gd_size, gd_x, gd_y, b2x, b2y, b2w, b2h) = n_line_metrics(GODOM_TEXT, 128.0 * scale_fb, 0.0, godom_face, 1745.0)
+
+    let cap_sizes: [f32; 8] = [54.0, 54.0, 54.0, 54.0, 54.0, 54.0, 54.0, 48.0]
+    let cap_bases: [f32; 8] = [1776.0, 1742.0, 1808.0, 1742.0, 1808.0, 1776.0, 1776.0, 1835.0]
+    let cap_x: [f32; 8] = [0.0; 8]
+    let cap_y: [f32; 8] = [0.0; 8]
+    let box_x: [f32; 11] = [0.0; 11]
+    let box_y: [f32; 11] = [0.0; 11]
+    let box_w: [f32; 11] = [0.0; 11]
+    let box_h: [f32; 11] = [0.0; 11]
+    box_x[0] = b0x
+    box_y[0] = b0y
+    box_w[0] = b0w
+    box_h[0] = b0h
+    box_x[1] = b1x
+    box_y[1] = b1y
+    box_w[1] = b1w
+    box_h[1] = b1h
+    box_x[2] = b2x
+    box_y[2] = b2y
+    box_w[2] = b2w
+    box_h[2] = b2h
+    for i in 0..8u64 {
+        let s = n_cap_text(i)
+        let (sz, x, top, bx, by, bw, bh) = n_line_metrics(s, cap_sizes[i], 940.0, FACE_PTSANS, cap_bases[i])
+        let _cap_sz = sz
+        cap_x[i] = x
+        cap_y[i] = top
+        box_x[3u64 + i] = bx
+        box_y[3u64 + i] = by
+        box_w[3u64 + i] = bw
+        box_h[3u64 + i] = bh
+    }
+
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Start")
+    seq.seek(bloodshot.ms(15000))
+    let _ = seq.beat("Impact")
+    seq.seek(bloodshot.ms(24500))
+    let _ = seq.beat("Cover")
+    seq.seek(DUR_NS)
+    let _ = seq.beat("End")
+
+    let rig = NRig {
+        shader: shader
+        params: bloodshot.gpu.CustomParams.zero()
+        name_x: name_x
+        name_y: name_y
+        name_size: name_size
+        phrase_x: ph_x
+        phrase_y: ph_y
+        phrase_size: ph_size
+        godom_x: gd_x
+        godom_y: gd_y
+        godom_size: gd_size
+        name_face: name_face
+        phrase_face: phrase_face
+        godom_face: godom_face
+        cap_x: cap_x
+        cap_y: cap_y
+        box_x: box_x
+        box_y: box_y
+        box_w: box_w
+        box_h: box_h
+    }
+
+    bloodshot.Scene<NRig> {
+        title: "Нерпа по делу"
+        duration_ns: DUR_NS
+        tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec {
+            width_px: bloodshot.EvenPx(W_PX)
+            height_px: bloodshot.EvenPx(H_PX)
+            fps: bloodshot.Fps(FPS)
+            scale: bloodshot.BackingScale.OneX
+            shutter_samples: bloodshot.SubSamples(1u8)
+            shutter_deg: bloodshot.ShutterDeg(0u16)
+        }
+        rig: rig
+        shaders: move shaders
+        fonts: move fonts
+        auto_glide: true
+        audio: []
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try { bloodshot.run_cli(nerpa_2027_scene()?) } catch {
+            e => { std.sys.Stdio.eprintln("Nerpa 2027: ${e.detail}"); 1u8 }
+        }
+    }
+}
