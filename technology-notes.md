@@ -3,7 +3,7 @@
 Tool and language notes — like platform notes. Append findings under the matching section; fix a wrong note in place.
 
 ## Bloodshot
-- Repo `anomalyco/bloodshot` `dev` (28 Dec 2026 @ `456f168`), targets Blood 0.0.23. Prebuilt CLI: macOS arm64 (15+) and Linux x86_64 — works on the current arm64 Mac (2026-12-29: `./scripts/bloodshot verify probe_vertical` CLEAN, 90 frames, 64 ms); unavailable on the earlier Intel host. Reference films in repo: `videos/001-next-please/film.blood`, `videos/002-ticket-a001/film.blood`.
+- Repo `anomalyco/bloodshot` `dev` (31 Dec 2026 @ `b5e6d4b`), targets Blood 0.0.23. Local clone `~/Documents/bloodshot-film`. Prebuilt CLI: macOS arm64 (15+) and Linux x86_64 — works on the current arm64 Mac (2026-12-29: `./scripts/bloodshot verify probe_vertical` CLEAN, 90 frames, 64 ms); unavailable on the earlier Intel host. Reference films in repo: `videos/001-next-please/film.blood`, `videos/002-ticket-a001/film.blood`.
 - Commands: `./scripts/bloodshot setup | verify NAME | render NAME out.mp4 --backend ffmpeg --crf 14..17 | qa --frames DIR --fps 30 --audio decoded.wav`.
 - Vertical: set `Scene.spec` to `CanvasSpec { width_px: EvenPx(1080), height_px: EvenPx(1920), fps: Fps(30), scale: BackingScale.OneX, shutter_samples: SubSamples(1), shutter_deg: ShutterDeg(0), .. }`. Never pass `--preset master|master-10bit|social-x|twitter|web-vp9|draft|previs` (forces 1920×1080@60 or drops audio).
 - Shader: `CustomShaderSpec { id, name, entry, msl, data_map }` in a `ShaderTable`; entry `kernel void NAME(device half4 *img [[buffer(0)]], constant BmCustomUni &u [[buffer(1)]], texture2d<float, access::read> map [[texture(0)]], uint2 gid [[thread_position_in_grid]])`; guard `gx>=u.w||gy>=u.h`; `u.w,u.h,u.time_s,u.params[16]`.
@@ -11,6 +11,7 @@ Tool and language notes — like platform notes. Append findings under the match
 - Sound: `MixGraph` (`add_voice`, `add_music`, `foley.chime/.sweep`, reverb, `target_lufs`, `max_dbtp`, `bounce_report`); `read_wav` for Silero WAVs; `AudioClip.single(WAV)`.
 - Gates: audio −24..−12 LUFS, true peak ≤ −1.0 dBTP, 0 clipped, first/last 20 ms < −45 dBFS; ≤3 flashes/s. `verify` clean ≠ `qa` clean — run `qa` on the decoded mp4.
 - Gotchas: `?` on every fallible call; `let` immutable; strict numeric types (`f32`/`f64` suffixes); TTC font errors appear only at render (`--still` first); audio builds even for `--help`.
+- Still/clip media in 2D films: upload RGBA8 assets (`Scene.images`, 1-based slots) and draw with `Stage.image(slot, rect, alpha)` / `Stage.image_clipped`; `Stage.video_clipped` or `VideoSource.plate` for clips; layers, `LayerTransform` and effects apply to images too. Project CLI has `track`, `pin`, `occluder`, `clone`. Docs checked at b5e6d4b, not yet used in a film.
 
 ## Blood
 - Target 0.0.23. `let` immutable, `mut` only on mutable params; `fails { bloodshot.Error }` + `?`; qualified literals `bloodshot.EvenPx/Fps/...`; numeric literals need suffixes where ambiguous.
