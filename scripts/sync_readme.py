@@ -3,6 +3,8 @@
 
 Usage: python3 scripts/sync_readme.py
 
+Also fails while NOTES.md is past its 4 KB retire limit.
+
 catalog.json is a JSON list, newest first. Each entry is one compact object:
   id      3-digit string, e.g. "002"
   slug    short name, e.g. "ticket-a001"
@@ -31,6 +33,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "catalog.json"
 README = ROOT / "README.md"
+NOTES = ROOT / "NOTES.md"
+NOTES_LIMIT = 4096
 START = "<!-- CATALOG:START -->"
 END = "<!-- CATALOG:END -->"
 REPO = "https://github.com/vasyapym/small-videos"
@@ -123,7 +127,18 @@ def render_table(entries):
     return "\n".join(lines) + "\n"
 
 
+def check_notes():
+    if NOTES.exists():
+        size = NOTES.stat().st_size
+        if size > NOTES_LIMIT:
+            fail(
+                f"NOTES.md is {size} B (limit {NOTES_LIMIT}): "
+                "retire it to archive/ by its own rule"
+            )
+
+
 def main():
+    check_notes()
     entries = load_entries()
     table = render_table(entries)
     text = README.read_text(encoding="utf-8") if README.exists() else ""
