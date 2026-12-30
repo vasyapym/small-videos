@@ -6,7 +6,7 @@ Feedback for every video.
 - Follow the meme's own tone: dark or bleak is fine when the meme is.
 - Read `feedback/<id>-<slug>.md` before touching a film.
 - Keep feedback minimal and well written — the owner's verdict, never raw notes.
-- How we work: `playbook.md` · tool notes: `technology-notes.md` (Bloodshot: `bloodshot-notes.md`) · recurring bugs: `correction.md`.
+- How we work: `playbook.md` · tool notes: `technology-notes.md` (Bloodshot: `bloodshot-notes.md`; generative assets: `generative-assets-notes.md`) · recurring bugs: `correction.md`.
 
 ## Improve the workflow
 - Actively improve this repo as you work: it exists to make agents effective and efficient. Notice friction or a better way? Fix it — correct, commit, push as you go. Lasting improvements: `correction.md` (whole).

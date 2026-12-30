@@ -5,6 +5,9 @@ Tool and language notes — like platform notes. Append findings under the match
 ## Bloodshot
 - See [bloodshot-notes.md](bloodshot-notes.md): CLI/version facts, verified 2D image/layer/shader/font/audio API (0.1.1 @ b5e6d4b), gotchas, Python DSP venv.
 
+## Generative assets
+- See [generative-assets-notes.md](generative-assets-notes.md): photo reference → painted layered RGBA kit (Nano Banana 3 high; Python keying/compositing; Apple Vision checks), manifest + likeness proof.
+
 ## Canvas2D — headless Chrome + puppeteer-core (003, 004)
 - `film.html` (`<canvas id="c" width="1080" height="1920">`) + `film.js` defining `window.renderAt(t)` (seconds); draws `t=0` on load; no `Math.random`, seeded PRNG.
 - Render via puppeteer-core: viewport 1080×1920, deviceScaleFactor 1; per frame `window.renderAt(t)` then `canvas.toDataURL('image/jpeg', 0.95)` → `%04d.jpg`. Stills for key beats first; full 900-frame run ~134 ms/frame on the current host (load-dependent).

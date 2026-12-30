@@ -24,4 +24,4 @@ How a film gets made here.
 - **Split design**: when one code-designer brief is too heavy, split into two parallel design briefs — visual (spec/scene/cast/loader/props/motion) and audio (spec/voice/music/sfx) — sharing the measured `voice_log.json` → `TALK` contract fixed before they start.
 - **TTS overrun**: if a line cannot fit its window at max atempo (≤1.04), measure shorter wordings with the same voice/take and pick the fullest that fits; update the caption to match; never exceed the atempo cap or move picture/SFX contacts.
 - **Repaint bugs**: text on a moving body goes inside the body's transform; hats draw after brows; check stills at the critical moments before the full render.
-- Files: `AGENTS.md` (rules) · `playbook.md` (this) · `technology-notes.md` (per-tool notes) · `bloodshot-notes.md` (Bloodshot API + gotchas) · `NOTES.md` (log) · `feedback/` · `correction.md` · `drafts/`.
+- Files: `AGENTS.md` (rules) · `playbook.md` (this) · `technology-notes.md` (per-tool notes) · `bloodshot-notes.md` (Bloodshot API + gotchas) · `generative-assets-notes.md` (photo → painted asset kit) · `NOTES.md` (log) · `feedback/` · `correction.md` · `drafts/`.
