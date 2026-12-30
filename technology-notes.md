@@ -25,6 +25,10 @@ Tool and language notes — like platform notes. Append findings under the match
 - Camera: world via `sx=540+(x-cx)*s, sy=960+(y-cy)*s` + rotation about (540,960); screen overlays (clock, bubbles, stamps, cards) unaffected. Lock final frames (clamp t at 29.60) for identical tail.
 - Check stills at 390 px wide for mute readability.
 - Horizontal 16:9 (1920×1080, 780 frames = 26.000 s; 2026-12-29): same `film.html`/`film.js`; viewport 1920×1080; room/room-group matrix + screen-space bubbles; 24 ms/frame ≈ 19 s for 780 frames on the current host. Free zones x 60–640 / 1280–1860, y 60–470 (pre-flip) and 560–1030 (post); stills checked at 480 px wide; cover 1920×1080 PNG, thumb 960×540 ≤80 KB.
+- Windows host (2026-12-30, 007): Chrome `C:\Program Files\Google\Chrome\Application\chrome.exe`, puppeteer-core from the portfolio `node_modules`; local `file://` fonts and images need `--allow-file-access-from-files`; no PT Sans Narrow/PT Mono installed — download the TTFs and load by local `@font-face`; viewport 1920×1080; 900 frames in 56–85 s (62–83 ms/frame). Embed small logos/PNGs as base64 data URIs (no async load) and gate readiness on their decode.
+- Determinism: pre-rasterise large text (e.g. 200+ px year) into a layer once after `document.fonts.ready` — otherwise Skia glyph-cache AA differs by render order (41 px × 1/255).
+- Text painted on a moving body (loader flank/name/logo) must be drawn inside the same save/translate/rotate/scale block as the body; if it sits near the rock pivot it moves <1 px while the cab moves 3 px and reads as static (drive-in bob 0.9 px, rock 0.8°). Put it higher on the body or accept the read.
+- Hat vs eyebrow draw order: beanie drawn before brows lets brows show through the hat — draw hats after the eyes/brows loop.
 
 ## Silero TTS
 - `torch.hub.load(repo_or_dir='snakers4/silero-models', model='silero_tts', language='ru', speaker='v5_ru', trust_repo=True)`; cached v5_ru.pt (~145 MB); torch 2.2.2 / 2.16.0 CPU; 48 kHz mono; `model.apply_tts(text=..., speaker=..., sample_rate=48000)` or `ssml_text='<speak><prosody rate="fast">…</prosody></speak>'` (~1.2× faster).
@@ -32,6 +36,7 @@ Tool and language notes — like platform notes. Append findings under the match
 - Russian v5_6_ru voices: `aidar` (m), `baya` (f), `kseniya` (f), `eugene` (m), `xenia` (f). ~0.4–0.6 s per phrase warm; loading 2–6 s warm (cold with download ~20 s).
 - Fit a line: plain if trimmed speech ≤ slot → SSML fast → FFmpeg `atempo` ≤1.10 → start nudge ≤0.15 s. Trim at −40 dB below peak (+10 ms head / 30 ms tail); RMS-normalise ~−20 dBFS active, cap peak −7 dBFS.
 - TTS quirks: write `госту` / `г+осту` (not `ГОСТ`); auto-stress is usually right — check `Госрасстрел`, `оливье`, `ипотека`, `наступившим`, `одиннадцатого`.
+- Warmth: natural speed beats fast SSML — full stops and squeezing make lines sound sad/dry. Lift pitch+formants with a small resample ratio r (`asetrate 48000*r` → resample 48000 → `atempo 1/r`, length unchanged): male 1.05, baya 1.04, xenia 1.02; alternative `<speak><prosody pitch="high">TEXT</prosody></speak>`. Choose the take with the wider voiced-F0 range (P90−P10) and no metallic sound; favour exclamation/question endings. v5_6_ru accepts literal `+` stress marks. On Windows py3.13 `torch.hub` download can fail `SSLCertVerificationError: Missing Authority Key Identifier` — relax `VERIFY_X509_STRICT` for the download only.
 - Licence: v5_6_ru CC BY-NC-SA 4.0 (personal non-monetised, credit in README); MIT alt `v5_cis_base` (29 ru speakers, manual `+` stress).
 - English: local Kokoro‑82M (Apache 2.0, CPU, 54 voices) is the usual upgrade; Piper / Chatterbox (MIT) also local; cloud free tiers: ElevenLabs 10k credits/mo (non-commercial, attribution), Google Cloud TTS / Azure F0 monthly allowances.
 
@@ -42,6 +47,9 @@ Tool and language notes — like platform notes. Append findings under the match
 - Intercom clicks on/off around lines (not L16 close); schedule off ≥ voice end + 0.02 s.
 - Master: DC hp 22 Hz → static gain to −16.0 LUFS ±0.5 → 4× oversampled lookahead limiter, ceiling −1.8 dBTP (target ≤ −1.5) → verify; 0 clipped; strict zeros 0.000–0.180 s and 29.750–30.000 s.
 - Verify: `ffmpeg -i mix.wav -filter_complex ebur128=peak=true -f null -`; decode the final mp4 and check edges/clipping/stereo correlation.
+- Ducking is a dB depth, not an amplitude: `gain = 10**(depth_db * shape / 20)` where `shape` is 0..1. Multiplying the raw 0..1 shape as gain silently misses the intended depth (0.75 linear = −2.5 dB instead of −6 dB) while every loudness/clarity gate can still PASS — verify RMS under a line vs no duck before calibrating trims.
+- Clarity margin: band 300–4000 Hz, voice RMS minus music+sfx+bed RMS inside each audible line window (target ≥7–9 dB). A big SFX reverb tail (star bell) can mask the line after it: duck that SFX (dry + sends + return) for the line window instead of dropping the whole music bus; log core margin and the literal one (own voice reverb counted) separately.
+- FFmpeg encode of JPEG frames: full-range JPEG encodes as `yuvj420p(pc)` unless forced — always `-vf "scale=in_range=full:out_range=tv,format=yuv420p" -color_range tv` and check the stream says `yuv420p(tv)`.
 
 ## FFmpeg 6 (`~/.local/bin`; 6.0 here, 6.1.1 on the earlier host)
 - Encode: `ffmpeg -framerate 30 -i frames/%04d.jpg -i mix.wav -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -profile:v high -level 4.2 -r 30 -frames:v 900 -c:a aac -b:a 256k -ar 48000 -ac 2 -movflags +faststart out.mp4` (~4 min for 900 frames; 30.000 s; 004 = 34 MB; 780 frames ≈ 19 s render + encode). Do NOT add `-shortest`: with AAC priming it drops the last video frame (780 → 779 at 26.000 s, seen 2026-12-29) — keep `-frames:v N` and check `-count_frames`.
