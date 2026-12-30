@@ -3,6 +3,12 @@
 Verified on CLI **0.1.1** / repo dev **b5e6d4b** (2026-12-31, macOS arm64); targets Blood 0.0.23. Source clone `~/Documents/bloodshot-film`. Prebuilt CLI macOS arm64 (15+) and Linux x86_64; unavailable on Intel Macs. Reusable probe film (canvas, RGBA image layers, LayerTransform, MSL shader + data map, Cyrillic faces, MixGraph WAV): task probe `probe_family_ny.blood`.
 Reference films in repo: `videos/001-next-please/film.blood`, `videos/002-ticket-a001/film.blood`. Generic boilerplate: `rain_on_moon.blood`; `probe_vertical.blood` predates the `StyledTextSpec` change (see Gotchas).
 
+## Keeping current (read before any Bloodshot session)
+- Bloodshot and Blood are pre-1.0 (no backward compatibility before 1.0) and change often. Treat the verified pin above as a starting point, not the truth.
+- Start of every Bloodshot session/task: `cd ~/Documents/bloodshot-film && git fetch origin dev && git log --oneline -1 HEAD..origin/dev`; fast-forward when the tree is clean and note the new commits. Re-read `skills/bloodshot/SKILL.md`, the matching `skills/bloodshot/references/*.md` and `docs/`; verify any type/signature taken from these notes in the source (`grep`) or a small probe render.
+- If an API, signature or behaviour changed, fix these notes in place and update the verified pin; never leave a contradiction. If a section grows large, split it into its own doc and link it from `technology-notes.md`.
+- Checked 2026-12-31: upstream dev moved `b5e6d4b` → `03a11b0` (5 commits: SVG project import, MP4 audio guard, wgpu/vulkan AOV/fog features); `src/stage`, `src/shading`, `src/audio`, `src/core` untouched — 2D probe code still valid.
+
 ## Commands & measured timings (macOS arm64, 1080×1920)
 - `./scripts/bloodshot setup | build NAME | verify NAME | render NAME out.mp4 --backend ffmpeg --crf 14..17 | qa --frames DIR --fps 30 --audio decoded.wav`.
 - Built binary: `./target/NAME --lint` → `CLEAN (frames, findings, ms)`; `--stills DIR --at f0,f5`; `-o out.mp4 --from f0 --to f10 --backend ffmpeg --crf 16`. Never pass `--preset master|master-10bit|social-x|twitter|web-vp9|draft|previs` (forces 1920×1080@60 or drops audio).

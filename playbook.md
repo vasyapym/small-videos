@@ -10,7 +10,7 @@ How a film gets made here.
 
 ## Process
 1. **Thinker brief** (Fable 5.2): concept, plot, script, look, sound, voice, route → accepted `decisions` + `script`.
-2. **Probe** the host (`technology-notes.md`): headless Canvas JPEG, fonts, Silero, FFmpeg.
+2. **Probe** the host (`technology-notes.md`; Bloodshot: follow "Keeping current" in `bloodshot-notes.md` against `~/Documents/bloodshot-film`): headless Canvas JPEG, fonts, Silero, FFmpeg.
 3. **Code-designer brief** (Fable 5.2): design spec + design-only code — constants, tables, geometry, recipes, DSP; never a whole program.
 4. **Build** mechanically: `film.html`, `film.js`, `sound.py`, voices, `voice.csv`; review stills before the full render.
 5. **QA**: every gate in `technology-notes.md`, key stills, decoded mp4.
