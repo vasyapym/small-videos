@@ -8,6 +8,11 @@ Photo → stylised character/asset kit, verified 2026-12-31 on the family film �
 - **Checks:** macOS Apple Vision through a small Swift script (`VNDetectFaceLandmarksRequest` face boxes/landmarks, `VNGeneratePersonInstanceMaskRequest` / `VNGenerateForegroundInstanceMaskRequest` masks, `VNRecognizeTextRequest` OCR).
 - **Output:** RGBA8 PNG layers on one 1080×1920 coordinate grid, `manifest.json` (photo rect, layer order, face boxes/head centres/pivots, anchor points), `likeness_proof.png` contact sheet.
 
+## Cost — image/video generation is paid
+- Image (and video) generation runs through the **`opencode`** provider image models — billed separately from the opencode-go text subscription. The model catalog (`tools.opencode.models` with `type: "image"` / `"video"`) lists per-model input/output prices; actual spend shows in the owner's OpenCode billing, not in the session.
+- Catalog on 2026-12-31 (image, input/output units as listed): `opencode/gemini-nano-banana-3` (variants minimal/medium/high) 1.5 / 7.5 — used for the film above at `#high`; `opencode/minimax-h3-image` 2.3 / 3.8; `opencode/gpt-image-2.5-sunburst` 8 / 30. `muse-image-2.0`, `seedream-5.5`, `grok-imagine-image-2.0` list no price — do not assume free.
+- Rules: before a generation run, check the listed price and get the owner's go-ahead when it is not trivial; reuse the raw generations saved in `_work/` and composite locally instead of regenerating when possible; experiments with unlisted-price models still count as a spend — say which model and how many calls you plan.
+
 ## Recipe
 1. Fix the photo's exact placement rect on the output canvas (`photo_rect`) before generating anything.
 2. Generate the hero full-scene paint-over with the real photo as reference (composition, poses, clothes, faces preserved; no text). Judge likeness on face crops before spending on the layer kit.
