@@ -11,7 +11,7 @@ Short videos made in code and generated media (vertical and horizontal); sources
 | 002 | Талон А001 | 2026-12-28 | 30 s | [MP4](https://github.com/vasyapym/small-videos/releases/download/v002-ticket-a001/ticket-a001.mp4) · [thumb](videos/002-ticket-a001/thumb.jpg) | [film.blood](videos/002-ticket-a001/film.blood) | 1 января 09:00 |
 | 001 | Следующий. | 2026-12-27 | 29.5 s | [MP4](https://github.com/vasyapym/small-videos/releases/download/v001-next-please/next-please.mp4) · [thumb](videos/001-next-please/thumb.jpg) | [film.blood](videos/001-next-please/film.blood) | архив |
 <!-- CATALOG:END -->
-1. **Add a video:** put the film source (`film.blood`, or `film.html` + its scripts), `thumb.jpg` (540×960 vertical or 960×540 horizontal JPEG, ≤80 KB) and `voice.csv` in `videos/NNN-slug/`; create GitHub release `vNNN-slug` with `<slug>.mp4`, `<slug>-cover.png` and `<slug>-voice.tar.gz`.
+1. **Add a video:** put the film source (`film.blood`, or `film.html` + its scripts), `thumb.jpg` (540×960 vertical or 960×540 horizontal JPEG, ≤80 KB) and `voice.csv` (voiced films) in `videos/NNN-slug/`; create GitHub release `vNNN-slug` with `<slug>.mp4`, `<slug>-cover.png` (and `<slug>-voice.tar.gz` when voiced).
 2. Add one entry to `catalog.json`.
 3. Run `python3 scripts/sync_readme.py`, then commit and push.
 

@@ -14,7 +14,7 @@ How a film gets made here.
 3. **Code-designer brief** (Fable 5.2): design spec + design-only code — constants, tables, geometry, recipes, DSP; never a whole program.
 4. **Build** mechanically: `film.html`, `film.js`, `sound.py`, voices, `voice.csv`; review stills before the full render.
 5. **QA**: every gate in `technology-notes.md`, key stills, decoded mp4.
-6. **Publish**: `videos/NNN-slug/`, catalog entry, `sync_readme.py`, NOTES entry, commit + push, release `vNNN-slug` (mp4, cover, voice tar), vault copies.
+6. **Publish**: `videos/NNN-slug/`, catalog entry, `sync_readme.py`, NOTES entry, commit + push, release `vNNN-slug` (mp4, cover; voice tar when voiced), vault copies.
 7. **Feedback**: rewrite the owner's verdict minimally in `feedback/NNN-slug.md`; a rejected film moves to `drafts/NNN-slug/` (out of catalog, release removed).
 
 ## Notes
