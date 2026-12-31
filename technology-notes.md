@@ -3,7 +3,7 @@
 Tool and language notes — like platform notes. Append findings under the matching section; fix a wrong note in place.
 
 ## Bloodshot
-- See [bloodshot-notes.md](bloodshot-notes.md): CLI/version facts, verified 2D image/layer/shader/font/audio API (0.1.1 @ b5e6d4b), gotchas, Python DSP venv.
+- See [bloodshot-notes.md](bloodshot-notes.md): CLI/version facts, verified 2D image/layer/shader/font/audio API (0.1.1 @ b5e6d4b), gotchas, Python DSP venv; top-over-layers `uchar4` fallback (INK stills + numpy port + FFmpeg, 2026-12-31).
 
 ## Generative assets
 - See [generative-assets-notes.md](generative-assets-notes.md): photo reference → painted layered RGBA kit (Nano Banana 3 high; Python keying/compositing; Apple Vision checks), manifest + likeness proof.
@@ -54,6 +54,6 @@ Tool and language notes — like platform notes. Append findings under the match
 - Current host (2026-12-29): macOS 27.2.1 arm64 (Apple A18 Pro, 6 CPUs, 8 GB); Chrome 159.0.8154.113; Node 24 + puppeteer-core 23.11.1 (under `~/Documents/vasyapym.io/portfolio/node_modules`, require by absolute path); Python 3.11 venv (numpy 2.4.6, scipy 1.17.1, soundfile 0.14.0, torch 2.16.0, omegaconf 2.4.0); ffmpeg 6.0; Bloodshot 0.1.1 works.
 
 ## Repo / git
-- `.gitignore` drops `*.mp4 *.wav *.mov *.zip`: media goes to Releases (`vNNN-slug`: `<slug>.mp4`, `<slug>-cover.png`, `<slug>-voice.tar.gz`); only a draft MP4 is `git add -f` into `drafts/`.
+- `.gitignore` drops `*.mp4 *.wav *.mov *.zip`: media goes to Releases (`vNNN-slug`: `<slug>.mp4`, `<slug>-cover.png`, `<slug>-voice.tar.gz` when voiced); only a draft MP4 is `git add -f` into `drafts/`.
 - `catalog.json` newest first → `python3 scripts/sync_readme.py`; `thumb.jpg` 540×960 vertical or 960×540 horizontal, ≤80 KB; `voice.csv`: `id,speaker,processing,duration_ms,tts_text,caption,target_start_s,target_end_s`.
 - Sources `videos/NNN-slug/`; drafts `drafts/NNN-slug/`; feedback `feedback/NNN-slug.md`.

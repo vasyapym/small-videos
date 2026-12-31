@@ -40,6 +40,7 @@ stage.layer_end(v)
 ```
 - PNG/JPEG/WebP/HEIC paths resolve from process cwd — use absolute paths or run from repo root. Straight-alpha RGBA8; transparent texels are colour-bled on upload. Alpha ≤0.001 / zero-size rect silently dropped. Slots are 1-based (0 rejected).
 - Layers are non-nesting, composite in open order above unlayered art, max 64; take images, text, shader stamps, tri/lights. `LayerTransform` builders: `identity/about/scaled/rotated/moved/faded/blurred/blended/lerp`.
+- **Layer rest-pose clipping (0.1.1).** A `LayerTransform` layer rasterises its rest-pose content into the 1080×1920 canvas, so anything larger/outside is clipped before the transform runs. Workaround: split content into layers sharing one transform (e.g. paper / clipped image / stamp) or draw at a reduced rest scale with the transform compensated; verify geometry at the stills.
 
 ## Custom MSL shader + data map
 ```blood
@@ -55,7 +56,8 @@ stage.full_frame(shader.stamp(params), bloodshot.secs(sample.t_ns))
 ```
 - `CustomShaderSpec { id, name, entry, msl, data_map = "", denoise = false }`; `BmCustomUni` exposes `w,h,x0,y0,stride,time_s,params[16]` (+ helpers `bm_to_lin/bm_to_srgb/bm_hash/bm_u01`). `CustomParams.zero().set(i, v)` / `.color/.vec2/.vec4`.
 - `data_map` binds an RGBA8 texture at `texture(0)`; read with `map.read(uint2(col,row))` (0..1 unorm, row 0 top). Without data_map omit the texture param.
-- `half4` full-frame kernels draw the linear HDR plate beneath ink — shader bg + images + text is the natural stack. `uchar4` wraps on top and is BGRA.
+- `half4` full-frame kernels draw the linear HDR plate beneath ink — shader bg + images + text is the natural stack. `uchar4` is BGRA and wraps on top of unlayered art.
+- **`uchar4` + `LayerTransform` gotcha (verified 0.1.1, «Тот же кадр» 2026-12-31).** A full-frame `uchar4` stamp is applied to the base raster *before* `LayerTransform` layers composite, so with all art in layers it renders underneath them (f0 showed only bg_room; unlayered control was exact). Top-over-layers fallback: render the INK pass only as PNG stills (skip the GPU stamp) and apply the kernel 1:1 in a numpy port (float32, BGRA) + FFmpeg. GPU MSL vs the numpy port matched ≤1/255 (only a transient 1-px Voronoi tie seam); numpy compose ≈0.9–1.3 s/frame, 660 frames ≈10–14 min with 6 workers. Keep preflight V1/V2 before any look work.
 
 ## Fonts + Cyrillic text
 ```blood
@@ -95,6 +97,7 @@ bloodshot.write_wav_i16(MIX_WAV, bounce.buffer)?
 - Film at `src/examples/<group>/<name>.blood`, namespace `bloodshot.<name>`; outputs under `target/<name>_data/`; `main()`: `provide { bloodshot.FilmHost } { try { bloodshot.run_cli(scene()?) } catch { … } }`.
 - Local clone `~/Documents/bloodshot-film` can hold untracked stale probe files referencing removed names; `blood load` fails on them. Move the offending `src/examples/...` files aside (then restore), or delete them if your own.
 - TTC font errors appear only at render (`--still` first).
+- **`--lint` false positives on text over images inside layers.** Contrast check samples the theme base behind the run and ignores the image under it (a stamp over cream paper was flagged 50× at real 7:1); clip warnings on breathing/moving images are cleared with `stage.bleed_begin/end` metadata. Raw renders then need `--no-verify`; do not change valid art to silence it.
 
 ## Python DSP venv (sound.py)
 ```sh
