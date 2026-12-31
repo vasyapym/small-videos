@@ -1,4 +1,5 @@
 # 002 · Талон А001
+Stack: main: Bloodshot | secondary: Silero TTS | plumbing: FFmpeg
 
 ## Initial task
 2026-12-27 — round 2 of the Reel series, with animated people and action.

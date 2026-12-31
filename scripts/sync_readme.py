@@ -45,7 +45,7 @@ REQUIRED = [
 STATUSES = ["active", "archived"]
 
 TEMPLATE = """# small-videos
-Short videos made in code and generated media (vertical and horizontal); sources are in `videos/NNN-slug/`; docs: [AGENTS.md](AGENTS.md), [playbook.md](playbook.md), [technology-notes.md](technology-notes.md), [bloodshot-notes.md](bloodshot-notes.md), [generative-assets-notes.md](generative-assets-notes.md), [NOTES.md](NOTES.md), [feedback/](feedback/), [correction.md](correction.md).
+Short videos made in code and generated media (vertical and horizontal); sources are in `videos/NNN-slug/`; docs: [AGENTS.md](AGENTS.md), [playbook.md](playbook.md), [STACK.md](STACK.md), [technology-notes.md](technology-notes.md), [bloodshot-notes.md](bloodshot-notes.md), [generative-assets-notes.md](generative-assets-notes.md), [NOTES.md](NOTES.md), [feedback/](feedback/), [correction.md](correction.md).
 {start}
 {table}{end}
 1. **Add a video:** put the film source (`film.blood`, or `film.html` + its scripts), `thumb.jpg` (540×960 vertical or 960×540 horizontal JPEG, ≤80 KB) and `voice.csv` (voiced films) in `videos/NNN-slug/`; create GitHub release `vNNN-slug` with `<slug>.mp4`, `<slug>-cover.png` (and `<slug>-voice.tar.gz` when voiced).
@@ -128,13 +128,15 @@ def render_table(entries):
 
 
 def check_notes():
-    if NOTES.exists():
-        size = NOTES.stat().st_size
-        if size > NOTES_LIMIT:
-            fail(
-                f"NOTES.md is {size} B (limit {NOTES_LIMIT}): "
-                "retire it to archive/ by its own rule"
-            )
+    for name, limit, hint in (
+        ("NOTES.md", NOTES_LIMIT, "retire it to archive/ by its own rule"),
+        ("STACK.md", NOTES_LIMIT, "compact it in place; ask the owner before raising the cap"),
+    ):
+        path = ROOT / name
+        if path.exists():
+            size = path.stat().st_size
+            if size > limit:
+                fail(f"{name} is {size} B (limit {limit}): {hint}")
 
 
 def main():

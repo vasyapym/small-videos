@@ -1,6 +1,7 @@
 # Technology notes
 
 Tool and language notes — like platform notes. Append findings under the matching section; fix a wrong note in place.
+How-to recipes and tool gotchas only. For repo-wide tech inventory, usage weight, and explicit owner preferences, see `STACK.md`.
 
 ## Bloodshot
 - See [bloodshot-notes.md](bloodshot-notes.md): CLI/version facts, verified 2D image/layer/shader/font/audio API (0.1.1 @ b5e6d4b), gotchas, Python DSP venv; top-over-layers `uchar4` fallback (INK stills + numpy port + FFmpeg, 2026-12-31).
