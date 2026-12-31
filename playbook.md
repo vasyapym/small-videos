@@ -19,9 +19,9 @@ How a film gets made here.
 
 ## Notes
 - Small changes can be done directly without a relay when the owner asks.
-- Recurring friction → `correction.md`.
+- Workflow refinement & cumulative notes → `improve.md`.
 - **Revision round** (owner critique of a finished cut): one Creative reviser brief carries the owner's notes verbatim, the current specs/scripts, and the measured voice log; it returns revised decisions + full script + `visual-deltas` + `audio-deltas` (design-only tables, not programs). Patch the build mechanically; a further design brief only if the reviser says so. Two models on the same brief can be compared and one chosen.
 - **Split design**: when one code-designer brief is too heavy, split into two parallel design briefs — visual (spec/scene/cast/loader/props/motion) and audio (spec/voice/music/sfx) — sharing the measured `voice_log.json` → `TALK` contract fixed before they start.
 - **TTS overrun**: if a line cannot fit its window at max atempo (≤1.04), measure shorter wordings with the same voice/take and pick the fullest that fits; update the caption to match; never exceed the atempo cap or move picture/SFX contacts.
 - **Repaint bugs**: text on a moving body goes inside the body's transform; hats draw after brows; check stills at the critical moments before the full render.
-- Files: `AGENTS.md` (rules) · `playbook.md` (this) · `STACK.md` (bounded tech map by job/role/usage, proven combos, explicit owner tech preferences; ≤4,096 B cap) · `technology-notes.md` (per-tool notes) · `bloodshot-notes.md` (Bloodshot API + gotchas) · `generative-assets-notes.md` (photo → painted asset kit) · `NOTES.md` (log) · `feedback/` · `correction.md` · `drafts/`.
+- Files: `AGENTS.md` (rules) · `playbook.md` (this) · `STACK.md` (bounded tech map by job/role/usage, proven combos, explicit owner tech preferences; ≤4,096 B cap) · `technology-notes.md` (per-tool notes) · `bloodshot-notes.md` (Bloodshot API + gotchas) · `generative-assets-notes.md` (photo → painted asset kit) · `NOTES.md` (log) · `feedback/` · `improve.md` (workflow refinement) · `drafts/`.
