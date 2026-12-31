@@ -1,0 +1,1064 @@
+/// «Тот же кадр» — visual half, REVISION v2 (22.0 s, 1080x1920, 30 fps, 660 frames).
+/// Implements the revised round-2 visual design (harvest/97-family-new-year-revision/design):
+/// one world grid, ink layers in LayerTransform layers, one top uchar4 kernel `tzk_over`
+/// (the MSL below is verbatim from the revised shaders.md).
+/// Two-step fallback build (spec §2): TZK_PASS=still renders the still-pass INK stack (frame
+/// clock 426, camera z=1 T=(0,0)); TZK_INK=1 skips the GPU OVER stamp (used for the numpy port
+/// documented in spec.md when preflight V1 shows a uchar4 base-pass stamp sits under
+/// LayerTransform layers). TZK_NOCARD=1 is a QA-only switch that skips the greeting card
+/// images (for background-contrast measurement); it never affects the normal path.
+namespace bloodshot.tzk
+
+priv const R2: str = "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2"
+priv const ASSET: str = "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets"
+priv const DERIVED: str = "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/derived"
+
+priv const DUR_NS: u64 = 22_000_000_000u64
+priv const FPS: u32 = 30u32
+priv const W_PX: u32 = 1080u32
+priv const H_PX: u32 = 1920u32
+
+priv const PT_MONO_TTC: str = "/System/Library/Fonts/Supplemental/PTMono.ttc"
+priv const FACE_MONO: u8 = 17u8
+
+// Derived constants (constants.md DERIVED FILE RECIPES -> derived_meta.json)
+priv const SCRIM_LEVEL: f32 = 0.4236838
+priv const TAU: f32 = 6.2831853
+
+// Text strings (type_end.md)
+priv const T_STAMP: str = "2027"
+
+// v2 tweak 1 (owner): greeting block (rows 1-4 incl. the 2027 kernel path) scaled x0.85 about
+// (540, 1452). Baselines: 1452+0.85*(1232-1452)=1265.0, 1452+0.85*(1628-1452)=1601.6,
+// 1452+0.85*(1730-1452)=1688.3; rise 14*0.85=11.9. Baked rows come from make_derived.py.
+priv const B_ROW1: f32 = 1265.0
+priv const B_ROW3: f32 = 1601.6
+priv const B_ROW4: f32 = 1688.3
+priv const RISE_PX: f32 = 11.9
+
+// Line-box top for the 2027 stamp: calibrated so ink centre y = 1408 in print units (type_end §2).
+priv const Y_STAMP: f32 = 1366.2
+// Rest-pose scale for layers whose rest content is wider than the 1080 px canvas (layer pre-comp
+// clips rest pose): paper 1176 px -> 0.88, shadow 1400 px -> 0.74 (geometry unchanged).
+priv const QP: f32 = 0.88
+priv const QS: f32 = 0.74
+
+// ── MSL: tzk_over, verbatim from harvest/97-family-new-year-revision/design/shaders.md ────────
+priv const MSL: str = "
+constant float2 TZK_TIP = float2(403.0f, 1094.0f);
+static uint tzk_pcg(uint n) {
+    uint v = n * 747796405u + 2891336453u;
+    uint w = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+static float tzk_u(uint n) { return float(tzk_pcg(n) >> 8u) * (1.0f / 16777216.0f); }
+static float tzk_n2(int2 p, uint s) {
+    return tzk_u(uint(p.x + 8192) + tzk_pcg(uint(p.y + 8192) + tzk_pcg(s)));
+}
+static float tzk_vn(float2 p, uint s) {
+    float2 b = floor(p);
+    float2 f = p - b;
+    int2 i = int2(b);
+    f = f * f * (3.0f - 2.0f * f);
+    float a0 = mix(tzk_n2(i, s), tzk_n2(i + int2(1, 0), s), f.x);
+    float a1 = mix(tzk_n2(i + int2(0, 1), s), tzk_n2(i + int2(1, 1), s), f.x);
+    return mix(a0, a1, f.y);
+}
+static float tzk_fbm(float2 p, uint s) {
+    return 0.571f * tzk_vn(p, s) + 0.286f * tzk_vn(p * 2.03f + 17.1f, s + 1u) + 0.143f * tzk_vn(p * 4.01f + 41.7f, s + 2u);
+}
+static float3 tzk_tex(texture2d<float, access::read> m, float2 p, float2 lo, float2 hi) {
+    p = clamp(p - 0.5f, lo, hi - 1.0f);
+    float2 b = floor(p);
+    float2 f = p - b;
+    uint2 a = uint2(b);
+    uint2 c = uint2(min(b + 1.0f, hi - 1.0f));
+    float3 t0 = mix(m.read(a).rgb, m.read(uint2(c.x, a.y)).rgb, f.x);
+    float3 t1 = mix(m.read(uint2(a.x, c.y)).rgb, m.read(c).rgb, f.x);
+    return mix(t0, t1, f.y);
+}
+static float tzk_box(float2 p, float2 h, float r) {
+    float2 q = abs(p) - h + r;
+    return length(max(q, 0.0f)) + min(max(q.x, q.y), 0.0f) - r;
+}
+static float tzk_seg(float2 p, float2 a, float2 b) {
+    float2 ba = b - a;
+    float h = clamp(dot(p - a, ba) / max(dot(ba, ba), 1e-4f), 0.0f, 1.0f);
+    return length(p - a - ba * h);
+}
+static float3 tzk_screen(float3 c, float3 e) { return 1.0f - (1.0f - c) * (1.0f - clamp(e, 0.0f, 1.0f)); }
+static float2 tzk_loop(float x) {
+    x = clamp(x, 0.0f, 1.0f);
+    float u = 0.5f * x + 0.5f * x * x * (3.0f - 2.0f * x);
+    float k = 2.0f * u - 1.0f;
+    float rho = 1.0f - 0.4f * k * k * k * k;
+    float th = 2.2090f + 6.28319f * u;
+    return float2(560.0f + 440.0f * rho * cos(th), 935.0f + 330.0f * rho * sin(th));
+}
+static float2 tzk_digit(float x) {
+    float q = clamp(x, 0.0f, 1.0f) * 4.0f;
+    float i = min(floor(q), 3.0f);
+    float s = clamp((q - i) / 0.88f, 0.0f, 1.0f);
+    float2 p;
+    if (i == 1.0f) {
+        float a = -1.5708f - 6.28319f * s;
+        p = float2(0.5f + 0.47f * cos(a), 0.5f + 0.5f * sin(a));
+    } else if (i == 3.0f) {
+        p = s < 0.4f ? float2(mix(0.02f, 1.0f, s / 0.4f), 0.0f) : mix(float2(1.0f, 0.0f), float2(0.32f, 1.0f), (s - 0.4f) / 0.6f);
+    } else if (s < 0.46667f) {
+        float a = mix(2.9671f, 6.9813f, s / 0.46667f);
+        p = float2(0.5f + 0.46f * cos(a), 0.30f + 0.30f * sin(a));
+    } else if (s < 0.73333f) {
+        p = mix(float2(0.852f, 0.493f), float2(0.04f, 1.0f), (s - 0.46667f) / 0.26666f);
+    } else {
+        p = mix(float2(0.04f, 1.0f), float2(1.0f, 1.0f), (s - 0.73333f) / 0.26667f);
+    }
+    // v2 tweak 1 (owner): greeting block scaled x0.85 about (540, 1452): design path constants
+    // 102/232/180/27.6/1290/230 -> 167.7/197.2/153.0/23.46/1314.3/195.5
+    return float2(167.7f + 197.2f * i + 153.0f * p.x + 23.46f * (0.5f - p.y), 1314.3f + 195.5f * p.y);
+}
+static float2 tzk_path(uint kind, float x) { return kind == 0u ? tzk_loop(x) : tzk_digit(x); }
+static float3 tzk_opening(float3 c, float2 s, float2 w, float z, float2 T, float rc, float g,
+                          texture2d<float, access::read> map) {
+    float A = 1000.0f;
+    for (uint i = 0u; i < 48u; i++) {
+        float x = float(i) / 47.0f;
+        float ti = 1.8f * x;
+        float d = max(length(w - tzk_loop(x)) - 36.0f, 0.0f);
+        A = min(A, min(ti + d / 230.0f, max(ti, 1.55f) + d / 1300.0f));
+    }
+    float n = tzk_fbm(w * float2(0.0065f, 0.0130f), 11u) * 2.0f - 1.0f;
+    float fine = tzk_vn(w * float2(0.035f, 0.110f), 17u) * 2.0f - 1.0f;
+    float m = smoothstep(0.0f, 1.0f, (rc - A + 0.14f * n + 0.03f * fine) / 0.16f);
+    float band = 4.0f * m * (1.0f - m);
+    float tail = 1.0f - smoothstep(2.10f, 2.60f, rc);
+    float2 flow = float2(tzk_vn(w * 0.012f, 23u), tzk_vn(w * 0.012f, 29u)) * 2.0f - 1.0f;
+    float2 wp = w + flow * 12.0f * band;
+    float2 mid = float2(540.0f, 960.0f);
+    float2 bp = (s - mid) / (1.0f + 0.05f * g) + mid;
+    float3 o = tzk_tex(map, bp * 0.5f + float2(0.0f, 976.0f), float2(0.0f, 976.0f), float2(540.0f, 1936.0f));
+    float2 pc = float2(540.0f, 980.0f) * z + T;
+    float2 hs = float2(588.0f, 488.0f) * z;
+    float sh = 0.46f * (1.0f - smoothstep(-10.0f, 64.0f, tzk_box(s - pc - float2(0.0f, 16.0f), hs, 3.0f)));
+    o *= 1.0f - sh;
+    float3 pr = tzk_tex(map, wp - float2(-48.0f, 492.0f), float2(0.0f), float2(1176.0f, 976.0f));
+    o = mix(o, pr, clamp(0.5f - tzk_box(s - pc, hs, 3.0f), 0.0f, 1.0f));
+    float2 rt = w - TZK_TIP;
+    float key = 0.62f * smoothstep(-0.63f, -0.47f, rc) * exp(-dot(rt, rt) / 115200.0f);
+    if (rc > 0.0f) {
+        float2 rh = w - tzk_loop(rc / 1.8f);
+        key += 0.55f * (1.0f - smoothstep(1.8f, 2.2f, rc)) * smoothstep(0.0f, 0.15f, rc) * exp(-dot(rh, rh) / 72200.0f);
+    }
+    float3 light = float3(0.54f, 0.57f, 0.64f) + float3(1.0f, 0.84f, 0.58f) * key;
+    o = min(o * mix(float3(1.0f), light, smoothstep(-0.8f, -0.2f, rc)), 1.0f);
+    c = min(c * (1.0f + 0.30f * tail * exp(-max(rc - A, 0.0f) / 0.30f)), 1.0f);
+    c = mix(o, c, m);
+    float gl = step(0.93f, tzk_n2(int2(floor(w / 5.0f)), 31u + uint(max(rc, 0.0f) * 15.0f))) * band;
+    return tzk_screen(c, float3(1.0f, 0.80f, 0.44f) * 0.50f * band * tail + float3(1.0f, 0.93f, 0.72f) * 0.80f * gl * tail);
+}
+static float3 tzk_hero(float3 c, float2 p, float q, uint kind) {
+    if (q <= 0.0f || q >= 2.7f) return c;
+    float3 e = float3(0.0f);
+    if (kind == 0u) {
+        float b = 0.0f;
+        for (uint i = 0u; i < 47u; i++) {
+            float t0 = 1.8f * float(i) / 47.0f;
+            if (t0 >= q) break;
+            float t1 = min(1.8f * float(i + 1u) / 47.0f, q);
+            float d = tzk_seg(p, tzk_loop(t0 / 1.8f), tzk_loop(t1 / 1.8f));
+            b = max(b, exp(-(q - t0) / 0.42f) * (exp(-d * d / 18.0f) + 0.34f * exp(-d / 15.0f)));
+        }
+        e += float3(1.0f, 0.82f, 0.48f) * b * (1.0f - smoothstep(2.1f, 2.6f, q));
+    }
+    float live = 1.0f - smoothstep(1.74f, 1.86f, q);
+    if (live > 0.0f) {
+        float2 r = p - tzk_path(kind, q / 1.8f);
+        float rr = length(r);
+        e += live * float3(1.0f, 0.97f, 0.88f) * 1.10f * exp(-rr * rr / 128.0f);
+        e += live * float3(1.0f, 0.76f, 0.38f) * 0.50f * exp(-rr / 30.0f);
+        e += live * float3(1.0f, 0.66f, 0.30f) * 0.16f * exp(-rr * rr / 45000.0f);
+        uint fr = uint(q * 30.0f + 0.5f);
+        for (uint k = 0u; k < 16u; k++) {
+            uint ks = 7000u + fr * 97u + k * 13u + kind * 50000u;
+            float a = 6.28319f * tzk_u(ks);
+            float h = tzk_u(ks + 1u);
+            float2 dir = float2(cos(a), sin(a));
+            float d = tzk_seg(r, dir * 8.0f, dir * mix(22.0f, 78.0f, h * h));
+            e += live * float3(1.0f, 0.88f, 0.60f) * 0.70f * exp(-d * d / 2.0f);
+        }
+    }
+    for (uint k = 0u; k < 44u; k++) {
+        uint ks = 9000u + k * 29u + kind * 50000u;
+        float tb = 1.8f * (float(k) + 0.5f) / 44.0f;
+        float L = mix(0.45f, 0.85f, tzk_u(ks));
+        float a = q - tb;
+        if (a < 0.0f || a > L) continue;
+        float2 r = p - tzk_path(kind, tb / 1.8f);
+        if (dot(r, r) > 160000.0f) continue;
+        float an = 6.28319f * tzk_u(ks + 1u);
+        float v = mix(60.0f, 300.0f, tzk_u(ks + 2u));
+        float2 dir = float2(cos(an), sin(an));
+        float b = max(a - 0.030f, 0.0f);
+        float2 p1 = dir * v * (1.0f - exp(-3.2f * a)) / 3.2f + float2(0.0f, 230.0f * a * a);
+        float2 p0 = dir * v * (1.0f - exp(-3.2f * b)) / 3.2f + float2(0.0f, 230.0f * b * b);
+        float d = tzk_seg(r, p0, p1);
+        float life = 1.0f - a / L;
+        e += mix(float3(1.0f, 0.62f, 0.24f), float3(1.0f, 0.94f, 0.74f), life) * life * exp(-d * d / 5.0f);
+    }
+    return tzk_screen(c, e);
+}
+static float3 tzk_year(float3 c, float2 s, float ps) {
+    if (ps <= 0.0f || s.y < 1180.0f || s.y > 1630.0f) return c;
+    float d = 1000.0f;
+    float at = 0.0f;
+    for (uint i = 0u; i < 4u; i++) {
+        for (uint j = 0u; j < 30u; j++) {
+            float x0 = (float(i) + 0.88f * float(j) / 30.0f) / 4.0f;
+            if (1.8f * x0 >= ps) break;
+            float x1 = min((float(i) + 0.88f * float(j + 1u) / 30.0f) / 4.0f, ps / 1.8f);
+            float q = tzk_seg(s, tzk_digit(x0), tzk_digit(x1));
+            if (q < d) { d = q; at = 1.8f * x0; }
+        }
+    }
+    float heat = exp(-(ps - at) / 0.35f);
+    // v2 tweak 1 (owner): scaled x0.85 with the greeting block: 12/392/1290/230/40/22/12.5 ->
+    // 10.125/283.22/1314.3/195.5/28.9/18.7/10.625 (stroke half-width 10.625 = 25*0.85/2)
+    float o = max(d - 10.125f, 0.0f);
+    c *= 1.0f - 0.45f * exp(-o * o / 283.22f);
+    float3 foil = mix(float3(1.0f, 0.945f, 0.80f), float3(0.945f, 0.745f, 0.384f), clamp((s.y - 1314.3f) / 195.5f, 0.0f, 1.0f));
+    float3 col = mix(foil, float3(1.0f, 0.985f, 0.93f), clamp(0.60f * exp(-d * d / 28.9f) + heat, 0.0f, 1.0f));
+    c = tzk_screen(c, float3(1.0f, 0.72f, 0.36f) * (0.30f + 0.50f * heat) * exp(-o / 18.7f));
+    return mix(c, col, clamp(10.625f - d, 0.0f, 1.0f));
+}
+static float3 tzk_steam(float3 c, float2 w, float t, float amp) {
+    float y = (1106.0f - w.y) / 170.0f;
+    if (y <= 0.0f || y >= 1.0f || abs(w.x - 84.0f) > 110.0f) return c;
+    float cx = 84.0f + y * (16.0f * sin(5.2f * y - 1.1f * t) + 7.0f * sin(9.1f * y - 1.7f * t + 1.3f));
+    float sg = mix(9.0f, 30.0f, y);
+    float body = exp(-(w.x - cx) * (w.x - cx) / (2.0f * sg * sg));
+    float n = tzk_fbm(float2(w.x * 0.030f, w.y * 0.022f + 0.9f * t), 53u);
+    float a = 0.26f * amp * body * smoothstep(0.30f, 0.75f, n) * smoothstep(0.0f, 0.12f, y) * pow(1.0f - y, 1.3f);
+    return mix(c, float3(1.0f, 0.95f, 0.87f), a);
+}
+static float3 tzk_sparkler(float3 c, float2 w, float t, float amp) {
+    float2 r = w - TZK_TIP;
+    float rr = length(r);
+    if (rr > 700.0f) return c;
+    float A = amp * (1.0f + 0.06f * (tzk_vn(float2(t * 9.0f, 0.5f), 41u) * 2.0f - 1.0f));
+    float3 e = float3(1.0f, 0.97f, 0.88f) * 1.10f * exp(-rr * rr / 84.5f);
+    e += float3(1.0f, 0.74f, 0.36f) * 0.50f * exp(-rr / 34.0f);
+    e += float3(1.0f, 0.62f, 0.26f) * 0.15f * exp(-rr * rr / 88200.0f);
+    if (rr < 290.0f) {
+        for (uint k = 0u; k < 56u; k++) {
+            bool hair = k < 18u;
+            uint ks = 1000u + k * 131u;
+            float L = hair ? mix(0.10f, 0.18f, tzk_u(ks)) : mix(0.38f, 0.80f, tzk_u(ks));
+            float x = (t - 2.2f) / L + tzk_u(ks + 1u);
+            float gen = floor(x);
+            if (gen < 1.0f) continue;
+            float a = (x - gen) * L;
+            uint gs = ks + uint(gen) * 7919u;
+            float h = tzk_u(gs + 2u);
+            float ang = hair ? 6.28318f * h : -1.5708f + (h - 0.5f) * 4.4f;
+            float v = hair ? mix(420.0f, 760.0f, tzk_u(gs + 3u)) : mix(160.0f, 460.0f, tzk_u(gs + 3u));
+            float grav = hair ? 0.0f : 420.0f;
+            float b = max(a - (hair ? 0.050f : 0.022f), 0.0f);
+            float2 dir = float2(cos(ang), sin(ang));
+            float2 p1 = dir * v * (1.0f - exp(-3.2f * a)) / 3.2f + float2(0.0f, 0.5f * grav * a * a);
+            float2 p0 = dir * v * (1.0f - exp(-3.2f * b)) / 3.2f + float2(0.0f, 0.5f * grav * b * b);
+            float q = tzk_seg(r, p0, p1);
+            if (q > 6.0f) continue;
+            float life = 1.0f - a / L;
+            float wd = hair ? 0.80f : 1.25f;
+            float I = life * life * (hair ? 0.55f : 1.0f);
+            e += mix(float3(1.0f, 0.55f, 0.18f), float3(1.0f, 0.93f, 0.72f), life) * I * exp(-q * q / (2.0f * wd * wd));
+        }
+    }
+    return tzk_screen(c, e * A);
+}
+static float3 tzk_dust(float3 c, float2 s, float t, float amp) {
+    float e = 0.0f;
+    for (uint k = 0u; k < 26u; k++) {
+        uint ks = 5000u + k * 17u;
+        float ph = 6.28318f * tzk_u(ks);
+        float x = tzk_u(ks + 1u) * 1180.0f - 50.0f + 14.0f * sin(0.35f * t + ph);
+        float y = fract(tzk_u(ks + 2u) - mix(4.0f, 14.0f, tzk_u(ks + 3u)) * t / 2020.0f) * 2020.0f - 50.0f;
+        float h = tzk_u(ks + 4u);
+        float r = mix(1.6f, 5.5f, h * h * h);
+        float2 dv = s - float2(x, y);
+        float d2 = dot(dv, dv);
+        if (d2 > 14.0f * r * r) continue;
+        float tw = 0.65f + 0.35f * sin(mix(0.5f, 1.1f, tzk_u(ks + 5u)) * t + ph);
+        e += mix(0.10f, 0.30f, tzk_u(ks + 6u)) * tw * exp(-d2 / (2.0f * r * r));
+    }
+    return tzk_screen(c, float3(1.0f, 0.82f, 0.52f) * e * amp);
+}
+static float3 tzk_finder(float3 c, float2 s, float vf, float led) {
+    float2 p = abs(s - float2(540.0f, 960.0f));
+    float2 k = float2(480.0f, 828.0f);
+    float d = min(tzk_seg(p, k, k - float2(74.0f, 0.0f)), tzk_seg(p, k, k - float2(0.0f, 74.0f)));
+    c *= 1.0f - 0.25f * vf * exp(-d * d / 18.0f);
+    float3 ivory = float3(0.973f, 0.937f, 0.886f);
+    c = mix(c, ivory, 0.62f * vf * clamp(2.1f - d, 0.0f, 1.0f));
+    float q = length(s - float2(540.0f, 176.0f));
+    c = mix(c, ivory, 0.35f * vf * clamp(1.25f - abs(q - 19.0f), 0.0f, 1.0f));
+    float3 lamp = mix(float3(0.361f, 0.180f, 0.051f), float3(1.0f, 0.690f, 0.251f), led);
+    c = mix(c, lamp, vf * clamp(11.5f - q, 0.0f, 1.0f));
+    return tzk_screen(c, float3(1.0f, 0.62f, 0.20f) * 0.55f * led * vf * exp(-max(q - 11.0f, 0.0f) / 16.0f));
+}
+kernel void tzk_over(
+    device uchar4 *img [[buffer(0)]],
+    constant BmCustomUni &u [[buffer(1)]],
+    texture2d<float, access::read> map [[texture(0)]],
+    uint2 gid [[thread_position_in_grid]]
+) {
+    uint gx = u.x0 + gid.x;
+    uint gy = u.y0 + gid.y;
+    if (gx >= u.w || gy >= u.h) return;
+    uint ix = gy * u.stride + gx;
+    uchar4 px = img[ix];
+    float3 c = float3(float(px.z), float(px.y), float(px.x)) / 255.0f;
+    float2 s = float2(float(gx), float(gy)) + 0.5f;
+    float t = u.params[0];
+    float z = u.params[1];
+    float2 T = float2(u.params[2], u.params[3]);
+    float2 w = (s - T) / z;
+    float rc = u.params[4];
+    float ps = u.params[15];
+    if (rc < 2.65f) c = tzk_opening(c, s, w, z, T, rc, u.params[5], map);
+    if (u.params[7] > 0.001f) c = tzk_steam(c, w, t, u.params[7]);
+    if (u.params[6] > 0.001f) c = tzk_sparkler(c, w, t, u.params[6]);
+    c = tzk_hero(c, w, rc, 0u);
+    if (u.params[8] > 0.001f) c = tzk_dust(c, s, u.params[9], u.params[8]);
+    float rv = length((s - float2(540.0f, 960.0f)) / float2(540.0f, 960.0f));
+    c *= 1.0f - u.params[13] * smoothstep(0.70f, 1.42f, rv);
+    c = tzk_year(c, s, ps);
+    c = tzk_hero(c, s, ps, 1u);
+    float l = clamp(dot(c, float3(0.2126f, 0.7152f, 0.0722f)), 0.0f, 1.0f);
+    float gr = tzk_n2(int2(int(gx), int(gy)), 97u) + tzk_n2(int2(int(gx), int(gy)), 101u) - 1.0f;
+    c += gr * u.params[14] * (0.35f + 2.6f * l * (1.0f - l));
+    if (u.params[10] > 0.001f) c = tzk_finder(c, s, u.params[10], u.params[11]);
+    float F = u.params[12];
+    if (F > 0.001f) c = mix(min(c * (1.0f + 1.1f * F), 1.0f), float3(1.0f, 0.965f, 0.90f), 0.90f * F);
+    c = clamp(c, 0.0f, 1.0f) * 255.0f + 0.5f;
+    img[ix] = uchar4(uchar(c.z), uchar(c.y), uchar(c.x), uchar(255));
+}
+"
+
+// ── Easing helpers (timeline.md) ──────────────────────────────────────────────────────────────
+priv fn cl01(x: f32) -> f32 { x.clamp(0.0, 1.0) }
+priv fn P(f: f32, a: f32, b: f32) -> f32 { cl01((f - a) / (b - a)) }
+priv fn S3(x: f32) -> f32 { let c = cl01(x); c * c * (3.0 - 2.0 * c) }
+priv fn S5(x: f32) -> f32 { let c = cl01(x); c * c * c * (10.0 - 15.0 * c + 6.0 * c * c) }
+priv fn GL(x: f32) -> f32 { let c = cl01(x); c * c * (6.0 - 8.0 * c + 3.0 * c * c) }
+priv fn OUT3(x: f32) -> f32 { let c = cl01(x); 1.0 - (1.0 - c) * (1.0 - c) * (1.0 - c) }
+priv fn IN3(x: f32) -> f32 { let c = cl01(x); c * c * c }
+priv fn mixf(a: f32, b: f32, k: f32) -> f32 { a + (b - a) * k }
+
+// Clothespin sway (choreography §9), degrees. 0 for g < 489; exactly zero from g >= 552.
+priv fn sway(g: f32) -> f32 {
+    if g < 489.0 { return 0.0 }
+    let ts = (g - 489.0) / 30.0
+    if ts >= 2.1 { return 0.0 }
+    let env = 1.0 - S3((ts - 1.7) / 0.4)
+    -2.0 * std.f32.exp(-2.2 * ts) * std.f32.sin(TAU * 1.05 * ts) * env
+}
+
+// ── LayerTransform builders (choreography §1: p' = a + move + Rot(Scale(p - a))) ──────────────
+priv fn xf_cam(z: f32, tx: f32, ty: f32, op: f32) -> bloodshot.gpu.LayerTransform {
+    bloodshot.gpu.LayerTransform { sx: z, sy: z, tx: tx, ty: ty, opacity: cl01(op) }
+}
+
+priv fn xf_world(ax: f32, ay: f32, sx: f32, sy: f32, rot: f32, ox: f32, oy: f32,
+                 z: f32, tx: f32, ty: f32, op: f32) -> bloodshot.gpu.LayerTransform {
+    bloodshot.gpu.LayerTransform {
+        anchor_x: ax, anchor_y: ay,
+        sx: sx * z, sy: sy * z,
+        rotate_deg: rot,
+        tx: (ax + ox) * z + tx - ax,
+        ty: (ay + oy) * z + ty - ay,
+        opacity: cl01(op),
+    }
+}
+
+// Felt: a=(540,1920), local scale 1.06, then wall camera z=zw, T=C_WALL*(1-zw).
+priv fn xf_felt(z: f32, tx: f32, ty: f32, op: f32) -> bloodshot.gpu.LayerTransform {
+    bloodshot.gpu.LayerTransform {
+        anchor_x: 540.0, anchor_y: 1920.0,
+        sx: 1.06 * z, sy: 1.06 * z,
+        tx: 540.0 * z + tx - 540.0,
+        ty: 1920.0 * z + ty - 1920.0,
+        opacity: cl01(op),
+    }
+}
+
+// Print layer: anchor A=(540,508), scale s_eff, rot, moved (px,py)-A in screen coordinates.
+priv fn xf_print(px: f32, py: f32, s_eff: f32, rot: f32, dx: f32, dy: f32, op: f32) -> bloodshot.gpu.LayerTransform {
+    bloodshot.gpu.LayerTransform {
+        anchor_x: 540.0, anchor_y: 508.0,
+        sx: s_eff, sy: s_eff, rotate_deg: rot,
+        tx: px - 540.0 + dx, ty: py - 508.0 + dy,
+        opacity: cl01(op),
+    }
+}
+
+// Rest-pose-scaled layer for paper (C_w=(540,980)) and shadow (same centre): rest = C_r + q*(p-C_w)
+// with C_r=(540,960). Content-independent geometry: screen(p) = pos + off + R*s_eff*(p-A).
+priv fn xf_rest_scaled(px: f32, py: f32, s_eff: f32, rot: f32, offx: f32, offy: f32, op: f32, q: f32) -> bloodshot.gpu.LayerTransform {
+    let rad = rot * 0.0174532925
+    let sn = std.f32.sin(rad)
+    let cs = std.f32.cos(rad)
+    bloodshot.gpu.LayerTransform {
+        anchor_x: 540.0, anchor_y: 960.0,
+        sx: s_eff / q, sy: s_eff / q, rotate_deg: rot,
+        tx: px + offx - 540.0 - s_eff * sn * 472.0,
+        ty: py + offy - 960.0 + s_eff * cs * 472.0,
+        opacity: cl01(op),
+    }
+}
+
+// ── Draw helpers ──────────────────────────────────────────────────────────────────────────────
+priv fn draw_img(mut stage: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, slot: u32,
+                 rect: ui.Rect, xf: bloodshot.gpu.LayerTransform) {
+    if xf.opacity <= 0.002 { return }
+    stage.layer_begin(v, xf)
+    stage.bleed_begin(v)
+    stage.image(slot, rect, 1.0)
+    stage.bleed_end(v)
+    stage.layer_end(v)
+}
+
+priv fn draw_paper(mut stage: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, px: f32, py: f32,
+                   s_eff: f32, rot: f32, op: f32) {
+    if op <= 0.002 { return }
+    let rect = ui.Rect.new(540.0 - 588.0 * QP, 960.0 - 488.0 * QP, 1176.0 * QP, 976.0 * QP)
+    draw_img(mut stage, v, 20u32, rect, xf_rest_scaled(px, py, s_eff, rot, 0.0, 0.0, op, QP))
+}
+
+priv fn draw_shadow(mut stage: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, px: f32, py: f32,
+                    s_eff: f32, rot: f32, offx: f32, offy: f32, op: f32) {
+    if op <= 0.002 { return }
+    let rect = ui.Rect.new(540.0 - 700.0 * QS, 960.0 - 600.0 * QS, 1400.0 * QS, 1200.0 * QS)
+    draw_img(mut stage, v, 21u32, rect, xf_rest_scaled(px, py, s_eff, rot, offx, offy, op, QS))
+}
+
+priv fn draw_clipped_still(mut stage: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, px: f32, py: f32,
+                           s_eff: f32, rot: f32, op: f32) {
+    if op <= 0.002 { return }
+    let full = ui.Rect.new(0.0, 0.0, 1080.0, 1920.0)
+    stage.layer_begin(v, xf_print(px, py, s_eff, rot, 0.0, 0.0, op))
+    stage.bleed_begin(v)
+    stage.image_clipped(22u32, full, ui.Rect.new(0.0, 540.0, 1080.0, 808.0), 1.0, false)
+    stage.bleed_end(v)
+    stage.layer_end(v)
+}
+
+priv fn draw_stamp(mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, x_stamp: f32,
+                   px: f32, py: f32, s_eff: f32, rot: f32, sa: f32) {
+    if sa <= 0.002 { return }
+    stage.layer_begin(v, xf_print(px, py, s_eff, rot, 0.0, 0.0, sa))
+    let ink = ui.Color.srgb(90u8, 74u8, 62u8, 1.0)
+    let style = bloodshot.TypeStyle.new(69.5, FACE_MONO, ink).tracking(0.0)
+    stage.bleed_begin(v)
+    let _ = stage.type_line(mut v, "stamp", T_STAMP,
+        bloodshot.StyledTextSpec { x: x_stamp, y: Y_STAMP, style: style })
+    stage.bleed_end(v)
+    stage.layer_end(v)
+}
+
+priv fn draw_pose(mut stage: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, slot: u32,
+                  cx: f32, cy: f32, sx: f32, sy: f32, rot: f32, ox: f32, oy: f32,
+                  cz: f32, tx: f32, ty: f32, alpha: f32) {
+    if alpha <= 0.001 { return }
+    let full = ui.Rect.new(0.0, 0.0, 1080.0, 1920.0)
+    draw_img(mut stage, v, slot, full, xf_world(cx, cy, sx, sy, rot, ox, oy, cz, tx, ty, alpha))
+}
+
+// New-print pin: rest rect (pos.x-25, pos.y-165, 50, 201.4), anchor = pos, rot = 0.35*print rot;
+// dy is the pin descent offset. Lives in screen space with the new print (no wall camera).
+priv fn draw_new_pin(mut stage: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, px: f32, py: f32,
+                     dy: f32, print_rot: f32, alpha: f32) {
+    if alpha <= 0.001 { return }
+    let xf = bloodshot.gpu.LayerTransform {
+        anchor_x: px, anchor_y: py, rotate_deg: 0.35 * print_rot, ty: dy, opacity: cl01(alpha)
+    }
+    stage.layer_begin(v, xf)
+    stage.bleed_begin(v)
+    stage.image(18u32, ui.Rect.new(px - 25.0, py - 165.0, 50.0, 201.4), 1.0)
+    stage.bleed_end(v)
+    stage.layer_end(v)
+}
+
+// Old-print pin: same sprite; anchor = old print pos (344,250.5) in world; wall camera z=zw.
+priv fn draw_old_pin(mut stage: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, px: f32, py: f32,
+                     zw: f32, wtx: f32, wty: f32, print_rot: f32, alpha: f32) {
+    if alpha <= 0.001 { return }
+    let xf = xf_world(px, py, 1.0, 1.0, 0.35 * print_rot, 0.0, 0.0, zw, wtx, wty, alpha)
+    stage.layer_begin(v, xf)
+    stage.bleed_begin(v)
+    stage.image(18u32, ui.Rect.new(px - 25.0, py - 165.0, 50.0, 201.4), 1.0)
+    stage.bleed_end(v)
+    stage.layer_end(v)
+}
+
+// Greeting card row (baked full-frame RGBA, screen pixels): alpha=OUT3, y offset 14*(1-OUT3),
+// scale 0.97+0.03*OUT3 about (540, baseline).
+priv fn draw_greet(mut stage: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, slot: u32,
+                   baseline: f32, e: f32) {
+    if e <= 0.001 { return }
+    let sc = 0.97 + 0.03 * e
+    let xf = bloodshot.gpu.LayerTransform {
+        anchor_x: 540.0, anchor_y: baseline, sx: sc, sy: sc, rotate_deg: 0.0,
+        tx: 0.0, ty: RISE_PX * (1.0 - e), opacity: cl01(e)
+    }
+    stage.layer_begin(v, xf)
+    stage.bleed_begin(v)
+    stage.image(slot, ui.Rect.new(0.0, 0.0, 1080.0, 1920.0), 1.0)
+    stage.bleed_end(v)
+    stage.layer_end(v)
+}
+
+@derive(Copy)
+priv struct Rig {
+    shader: bloodshot.gpu.ShaderId
+    still_mode: bool
+    ink_only: bool
+    no_card: bool
+    x_stamp: f32
+}
+
+impl bloodshot.Painter for Rig {
+    fn draw(r: Rig, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t_s = bloodshot.secs(sample.t_ns)
+        stage.set_cinema_grade(bloodshot.gpu.CinemaGrade.none())
+
+        let f = if r.still_mode { 426.0 } else { sample.frame.to_f32() }
+        let fa = std.f32.min(f, 426.0)
+        let full = ui.Rect.new(0.0, 0.0, 1080.0, 1920.0)
+
+        // ── Camera (screen = world*z + T; constants.md CAMERA STATES) ─────────────────────────
+        let g = S5(P(f, 48.0, 84.0))
+        let cz: f32 = 1.0
+        let ctx: f32 = 0.0
+        let cty: f32 = 0.0
+        if r.still_mode {
+            cz = 1.0; ctx = 0.0; cty = 0.0
+        } else if f < 48.0 {
+            cz = 0.833333
+            ctx = 90.0
+            cty = 143.333
+        } else if f < 84.0 {
+            cz = 0.833333 + 0.166667 * g
+            let cy = 930.0 + 14.0 * g
+            ctx = 540.0 - 540.0 * cz
+            cty = cy - 944.0 * cz
+        } else if f < 240.0 {
+            cz = 1.0; ctx = 0.0; cty = 0.0
+        } else {
+            let zp = 1.0 + 0.05 * S5(P(f, 240.0, 354.0))
+            cz = zp
+            ctx = 560.0 * (1.0 - zp)
+            cty = 860.0 * (1.0 - zp)
+        }
+
+        // Wall camera: C_WALL=(540,700); zw 1.08 -> 1.00, GL f456..f486.
+        let wall_e = GL(P(f, 456.0, 486.0))
+        let zw = mixf(1.08, 1.00, wall_e)
+        let wtx = 540.0 * (1.0 - zw)
+        let wty = 700.0 * (1.0 - zw)
+
+        // ── Shared animation clocks (fa) ──────────────────────────────────────────────────────
+        let tb = fa / 30.0 - 5.0
+        let benv = S5(P(fa, 150.0, 204.0))
+
+        let k = S5(P(fa, 246.0, 330.0))
+        let HX = 616.0 - 28.0 * k
+        let HY = 768.0 - 92.0 * k
+        let HH = 107.0 + 17.0 * k
+
+        let live = f < 428.0
+
+        if live {
+            // bg_room
+            draw_img(mut stage, v, 1u32, full, xf_cam(cz, ctx, cty, 1.0))
+            // warm glow behind Vladik: 0->0.34 f246..288, ->0.14 f288..345, hold
+            let ga: f32 = 0.0
+            if f >= 246.0 {
+                if f < 288.0 {
+                    ga = 0.34 * S3(P(f, 246.0, 288.0))
+                } else if f < 345.0 {
+                    ga = mixf(0.34, 0.14, S3(P(f, 288.0, 345.0)))
+                } else {
+                    ga = 0.14
+                }
+            }
+            if ga > 0.001 {
+                draw_img(mut stage, v, 24u32, ui.Rect.new(HX - 310.0, HY - 310.0, 620.0, 620.0),
+                    xf_cam(cz, ctx, cty, ga))
+            }
+
+            // Vladik rise: boy/mid/teen (+ hand above Mother)
+            let vbr = benv * 0.5 * (1.0 - std.f32.cos(TAU * tb / 3.6))
+            let uB = P(f, 271.0, 285.0)
+            let mid_in = S3(cl01(uB / 0.60))
+            let boy_out = 1.0 - S3(cl01((uB - 0.55) / 0.45))
+            let uT = P(f, 292.0, 308.0)
+            let teen_in = S3(cl01(uT / 0.60))
+            let mid_out = 1.0 - S3(cl01((uT - 0.55) / 0.45))
+            let boy_a = boy_out
+            let mid_a = mid_in * mid_out
+            let teen_a = teen_in
+            draw_pose(mut stage, v, 13u32, 616.0, 768.0, HH / 107.0, HH / 107.0, 0.0,
+                HX - 616.0, HY - 768.0 - 1.6 * vbr, cz, ctx, cty, boy_a)
+            draw_pose(mut stage, v, 14u32, 603.0, 721.0, HH / 114.0, HH / 114.0, 0.0,
+                HX - 603.0, HY - 721.0 - 1.6 * vbr, cz, ctx, cty, mid_a)
+            draw_pose(mut stage, v, 15u32, 588.0, 676.0, HH / 124.0, HH / 124.0, 0.0,
+                HX - 588.0, HY - 676.0 - 1.6 * vbr, cz, ctx, cty, teen_a)
+
+            // bro_left: base (338,1200), Ab 0.0050, Pb 4.3, Asw 0.22, Ps 8.3
+            let brL = benv * 0.5 * (1.0 - std.f32.cos(TAU * tb / 4.3))
+            let swL = benv * 0.22 * std.f32.sin(TAU * tb / 8.3)
+            let syL = 1.0 + 0.0050 * brL
+            let uLA = P(f, 294.0, 314.0)
+            let inLA = S3(cl01(uLA / 0.60))
+            let outLA = 1.0 - S3(cl01((uLA - 0.55) / 0.45))
+            let eLA = S5(uLA)
+            let uLB = P(f, 390.0, 410.0)
+            let inLB = S3(cl01(uLB / 0.60))
+            let outLB = 1.0 - S3(cl01((uLB - 0.55) / 0.45))
+            let eLB = S5(uLB)
+            // A d=(-8,-1), B d=(+8,+1)
+            draw_pose(mut stage, v, 4u32, 338.0, 1200.0, 1.0, syL, swL,
+                0.5 * (-8.0) * eLA, 0.5 * (-1.0) * eLA, cz, ctx, cty, outLA)
+            draw_pose(mut stage, v, 5u32, 338.0, 1200.0, 1.0, syL, swL,
+                -0.5 * (-8.0) * (1.0 - eLA) + 0.5 * 8.0 * eLB,
+                -0.5 * (-1.0) * (1.0 - eLA) + 0.5 * 1.0 * eLB, cz, ctx, cty, inLA * outLB)
+            draw_pose(mut stage, v, 6u32, 338.0, 1200.0, 1.0, syL, swL,
+                -0.5 * 8.0 * (1.0 - eLB), -0.5 * 1.0 * (1.0 - eLB), cz, ctx, cty, inLB)
+
+            // bro_right: base (766,1200), Ab 0.0050, Pb 4.7, Asw -0.20, Ps 7.7
+            let brR = benv * 0.5 * (1.0 - std.f32.cos(TAU * tb / 4.7))
+            let swR = benv * (-0.20) * std.f32.sin(TAU * tb / 7.7)
+            let syR = 1.0 + 0.0050 * brR
+            let uRA = P(f, 299.0, 319.0)
+            let inRA = S3(cl01(uRA / 0.60))
+            let outRA = 1.0 - S3(cl01((uRA - 0.55) / 0.45))
+            let eRA = S5(uRA)
+            let uRB = P(f, 394.0, 414.0)
+            let inRB = S3(cl01(uRB / 0.60))
+            let outRB = 1.0 - S3(cl01((uRB - 0.55) / 0.45))
+            let eRB = S5(uRB)
+            // A d=(+4,-4), B d=(-4,+4)
+            draw_pose(mut stage, v, 7u32, 766.0, 1200.0, 1.0, syR, swR,
+                0.5 * 4.0 * eRA, 0.5 * (-4.0) * eRA, cz, ctx, cty, outRA)
+            draw_pose(mut stage, v, 8u32, 766.0, 1200.0, 1.0, syR, swR,
+                -0.5 * 4.0 * (1.0 - eRA) + 0.5 * (-4.0) * eRB,
+                -0.5 * (-4.0) * (1.0 - eRA) + 0.5 * 4.0 * eRB, cz, ctx, cty, inRA * outRB)
+            draw_pose(mut stage, v, 9u32, 766.0, 1200.0, 1.0, syR, swR,
+                -0.5 * (-4.0) * (1.0 - eRB), -0.5 * 4.0 * (1.0 - eRB), cz, ctx, cty, inRB)
+
+            // mother: base (558,1203), Ab 0.0045, Pb 3.9, Asw 0.16, Ps 7.1
+            let brM = benv * 0.5 * (1.0 - std.f32.cos(TAU * tb / 3.9))
+            let swM = benv * 0.16 * std.f32.sin(TAU * tb / 7.1)
+            let syM = 1.0 + 0.0045 * brM
+            let uMA = P(f, 348.0, 372.0)
+            let inMA = S3(cl01(uMA / 0.60))
+            let outMA = 1.0 - S3(cl01((uMA - 0.55) / 0.45))
+            let eMA = S5(uMA)
+            let uMB = P(f, 398.0, 420.0)
+            let inMB = S3(cl01(uMB / 0.60))
+            let outMB = 1.0 - S3(cl01((uMB - 0.55) / 0.45))
+            let eMB = S5(uMB)
+            // A d=(-6,-6), B d=(+6,+6)
+            draw_pose(mut stage, v, 10u32, 558.0, 1203.0, 1.0, syM, swM,
+                0.5 * (-6.0) * eMA, 0.5 * (-6.0) * eMA, cz, ctx, cty, outMA)
+            draw_pose(mut stage, v, 11u32, 558.0, 1203.0, 1.0, syM, swM,
+                -0.5 * (-6.0) * (1.0 - eMA) + 0.5 * 6.0 * eMB,
+                -0.5 * (-6.0) * (1.0 - eMA) + 0.5 * 6.0 * eMB, cz, ctx, cty, inMA * outMB)
+            draw_pose(mut stage, v, 12u32, 558.0, 1203.0, 1.0, syM, swM,
+                -0.5 * 6.0 * (1.0 - eMB), -0.5 * 6.0 * (1.0 - eMB), cz, ctx, cty, inMB)
+
+            // hand above Mother: alpha S3(P(f,308,322)), teen transform
+            let hand_a = S3(P(f, 308.0, 322.0))
+            draw_pose(mut stage, v, 16u32, 588.0, 676.0, HH / 124.0, HH / 124.0, 0.0,
+                HX - 588.0, HY - 676.0 - 1.6 * vbr, cz, ctx, cty, hand_a)
+
+            // table layers
+            draw_img(mut stage, v, 2u32, full, xf_cam(cz, ctx, cty, 1.0))
+            let fest_a = S3(P(f, 138.0, 192.0))
+            if fest_a > 0.001 {
+                draw_img(mut stage, v, 3u32, full, xf_cam(cz, ctx, cty, fest_a))
+            }
+        } else if f < 438.0 {
+            // FROZEN f428..f437: still_2027 full frame at camera 1.05, T=(-28,-43)
+            draw_img(mut stage, v, 22u32, full, xf_cam(1.05, -28.0, -43.0, 1.0))
+        } else {
+            // New print state (screen space from f438 on; camera z=1, T=0)
+            let npx: f32 = 0.0
+            let npy: f32 = 0.0
+            let ns: f32 = 0.0
+            let nrot: f32 = 0.0
+            if f < 456.0 {
+                let e = S5(P(f, 438.0, 456.0))
+                npx = mixf(539.0, 540.0, e)
+                npy = mixf(490.4, 566.667, e)
+                ns = mixf(1.05, 0.833333, e)
+                nrot = 0.0
+            } else if f < 486.0 {
+                let e = GL(P(f, 456.0, 486.0))
+                npx = mixf(540.0, 700.0, e)
+                npy = mixf(566.667, 545.0, e)
+                ns = mixf(0.833333, 0.61, e)
+                nrot = mixf(0.0, 2.5, e)
+            } else if f < 489.0 {
+                npx = 700.0
+                npy = 545.0
+                ns = 0.61
+                nrot = 2.5
+            } else {
+                npx = 700.0
+                npy = 545.0
+                ns = 0.61
+                nrot = 2.5 + sway(f)
+            }
+            let paper_a = S3(P(f, 438.0, 446.0))
+            // lift: 0->1 f438..456 (S3); 1->0.35 f456..486 (GL); hold; 0.35->0.12 f489..495 (OUT3)
+            let liftN: f32 = 0.12
+            if f < 456.0 {
+                liftN = S3(P(f, 438.0, 456.0))
+            } else if f < 486.0 {
+                liftN = mixf(1.0, 0.35, GL(P(f, 456.0, 486.0)))
+            } else if f < 489.0 {
+                liftN = 0.35
+            } else if f < 495.0 {
+                liftN = mixf(0.35, 0.12, OUT3(P(f, 489.0, 495.0)))
+            } else {
+                liftN = 0.12
+            }
+            let sh_offx = mixf(7.0, 18.0, liftN)
+            let sh_offy = mixf(11.0, 30.0, liftN)
+            let sh_op = mixf(0.58, 0.40, liftN)
+            let sh_op_pf = if f < 446.0 { sh_op * paper_a } else { sh_op }
+
+            if f < 456.0 {
+                // PRINT FORMS f438..f455: still, backdrop, new shadow, new print {paper, clipped still, stamp}
+                draw_img(mut stage, v, 22u32, full, xf_cam(1.05, -28.0, -43.0, 1.0))
+                let bA = S3(P(f, 438.0, 452.0))
+                if bA > 0.001 {
+                    draw_img(mut stage, v, 23u32, full, xf_cam(1.0, 0.0, 0.0, bA))
+                }
+                draw_shadow(mut stage, v, npx, npy, ns, nrot, sh_offx, sh_offy, sh_op_pf)
+                draw_paper(mut stage, v, npx, npy, ns, nrot, paper_a)
+                draw_clipped_still(mut stage, v, npx, npy, ns, nrot, paper_a)
+                draw_stamp(mut stage, mut v, r.x_stamp, npx, npy, ns, nrot, S3(P(f, 444.0, 454.0)))
+            } else {
+                // WALL f456..f659
+                let wA = S3(P(f, 456.0, 474.0))
+                // backdrop_blur until f474 (camera z=1)
+                if f < 474.0 {
+                    draw_img(mut stage, v, 23u32, full, xf_cam(1.0, 0.0, 0.0, 1.0))
+                }
+                // felt wall: scale 1.06 about (540,1920), then wall camera z=zw, T=C_WALL*(1-zw)
+                if wA > 0.002 {
+                    draw_img(mut stage, v, 17u32, full, xf_felt(zw, wtx, wty, wA))
+                }
+                // garland (full-frame, no base scale) + twine_strip (rect 0,505,1080,80; rope-only
+                // matte): wall camera, both BEHIND the prints and pins.
+                // v2 tweak 2 (owner, rev b): the lower twine is one continuous gentle curve
+                // (y 519 -> 538, see make_derived.rope_world_y): visible at the left frame edge
+                // (x 0..~40, left of the old print), hidden behind the old print, re-emerging at
+                // the old print's right edge (x~677) and running along the new print's top edge
+                // (behind the new pin) to the right frame edge - no disconnected/mirrored pieces.
+                if wA > 0.002 {
+                    draw_img(mut stage, v, 27u32, full, xf_world(0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, zw, wtx, wty, wA))
+                    draw_img(mut stage, v, 26u32, ui.Rect.new(0.0, 505.0, 1080.0, 80.0),
+                        xf_world(0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, zw, wtx, wty, wA))
+                }
+                // old print group: PR_OLD (344,250.5) s=0.54 rot=-3+0.12*sway(f-4), wall camera
+                let old_rot = -3.0 + 0.12 * sway(f - 4.0)
+                let opx = 344.0 * zw + wtx
+                let opy = 250.5 * zw + wty
+                let os_eff = 0.54 * zw
+                if wA > 0.002 {
+                    // old shadow (lift 0: offset (7,11), opacity 0.58 * wA)
+                    draw_shadow(mut stage, v, opx, opy, os_eff, old_rot, 7.0, 11.0, 0.58 * wA)
+                    // old print: paper + photo (separate layers sharing the print transform)
+                    draw_paper(mut stage, v, opx, opy, os_eff, old_rot, wA)
+                    stage.layer_begin(v, xf_print(opx, opy, os_eff, old_rot, 0.0, 0.0, wA))
+                    stage.bleed_begin(v)
+                    stage.image(19u32, ui.Rect.new(0.0, 540.0, 1080.0, 808.0), 1.0)
+                    stage.bleed_end(v)
+                    stage.layer_end(v)
+                    // old clothespin at old print pos, rotates 0.35 * old print rotation
+                    draw_old_pin(mut stage, v, 344.0, 250.5, zw, wtx, wty, old_rot, wA)
+                }
+                // scrim (f480..f504 S3 to SCRIM_LEVEL), screen-fixed gradient above old print
+                let scrim_a = SCRIM_LEVEL * S3(P(f, 480.0, 504.0))
+                if scrim_a > 0.001 {
+                    draw_img(mut stage, v, 25u32, full, xf_cam(1.0, 0.0, 0.0, scrim_a))
+                }
+                // new shadow + new print {paper, clipped still, 2027 stamp} (screen space)
+                draw_shadow(mut stage, v, npx, npy, ns, nrot, sh_offx, sh_offy, sh_op)
+                draw_paper(mut stage, v, npx, npy, ns, nrot, 1.0)
+                draw_clipped_still(mut stage, v, npx, npy, ns, nrot, 1.0)
+                draw_stamp(mut stage, mut v, r.x_stamp, npx, npy, ns, nrot, S3(P(f, 444.0, 454.0)))
+                // new clothespin comes down f480..489 at (700,545); alpha P(f,480,483)
+                if f >= 480.0 {
+                    let pin_dy = -80.0 * (1.0 - IN3(P(f, 480.0, 489.0)))
+                    let pin_a = P(f, 480.0, 483.0)
+                    draw_new_pin(mut stage, v, 700.0, 545.0, pin_dy, nrot, pin_a)
+                }
+                // greeting card rows (baked full-frame PNGs): alpha=OUT3, y+14*(1-OUT3), scale about baseline
+                if !r.no_card {
+                    draw_greet(mut stage, v, 28u32, B_ROW1, OUT3(P(f, 498.0, 513.0)))
+                    draw_greet(mut stage, v, 29u32, B_ROW3, OUT3(P(f, 570.0, 585.0)))
+                    draw_greet(mut stage, v, 30u32, B_ROW4, OUT3(P(f, 588.0, 603.0)))
+                }
+            }
+        }
+
+        // ── OVER pass params (revised shaders.md CUSTOMPARAMS 0..15) ──────────────────────────
+        let t_anim = fa / 30.0
+        let kz: f32 = 1.0
+        let ktx: f32 = 0.0
+        let kty: f32 = 0.0
+        if r.still_mode {
+            kz = 1.0; ktx = 0.0; kty = 0.0
+        } else if f < 438.0 {
+            kz = cz
+            ktx = ctx
+            kty = cty
+        } else {
+            kz = 1.0; ktx = 0.0; kty = 0.0
+        }
+
+        // rc = (f-84)/30 on every frame of the film; still-pass recipe uses rc=9
+        let rc: f32 = (f - 84.0) / 30.0
+        if r.still_mode { rc = 9.0 }
+
+        // sparkler amplitude (timeline.md SPARKLER AMPLITUDE) — 0 from f428 on; still pass = 1.0
+        let sparkA: f32 = 0.0
+        if r.still_mode {
+            sparkA = 1.0
+        } else if f >= 428.0 {
+            sparkA = 0.0
+        } else if f < 66.0 {
+            sparkA = 0.0
+        } else if f == 66.0 {
+            sparkA = 0.50
+        } else if f == 67.0 {
+            sparkA = 1.00
+        } else if f == 68.0 {
+            sparkA = 1.50
+        } else if f <= 84.0 {
+            sparkA = mixf(1.50, 1.00, S3(P(f, 68.0, 84.0)))
+        } else if f <= 90.0 {
+            sparkA = mixf(1.00, 0.70, S3(P(f, 84.0, 90.0)))
+        } else if f < 132.0 {
+            sparkA = 0.70
+        } else if f <= 138.0 {
+            sparkA = mixf(0.70, 1.35, S3(P(f, 132.0, 138.0)))
+        } else if f <= 156.0 {
+            sparkA = mixf(1.35, 1.00, S3(P(f, 138.0, 156.0)))
+        } else if f < 264.0 {
+            sparkA = 1.00
+        } else if f <= 276.0 {
+            sparkA = mixf(1.00, 1.15, S3(P(f, 264.0, 276.0)))
+        } else if f < 330.0 {
+            sparkA = 1.15
+        } else if f <= 360.0 {
+            sparkA = mixf(1.15, 1.00, S3(P(f, 330.0, 360.0)))
+        } else {
+            sparkA = 1.00
+        }
+
+        // steam amplitude: 138..180 S3 to 1; 0 from f428
+        let steamA: f32 = 0.0
+        if r.still_mode {
+            steamA = 1.0
+        } else if f < 428.0 {
+            steamA = S3(P(f, 138.0, 180.0))
+        } else {
+            steamA = 0.0
+        }
+
+        // dust amplitude: room 0.45*S3(138..180) until f428; wall 0 -> 0.8 S3(480..540)
+        let dustA: f32 = 0.0
+        if r.still_mode {
+            dustA = 0.0
+        } else if f < 428.0 {
+            dustA = 0.45 * S3(P(f, 138.0, 180.0))
+        } else if f < 480.0 {
+            dustA = 0.0
+        } else {
+            dustA = 0.8 * S3(P(f, 480.0, 540.0))
+        }
+
+        // dust clock (s)
+        let dustT: f32 = 20.8
+        if r.still_mode {
+            dustT = 426.0 / 30.0
+        } else if f <= 600.0 {
+            dustT = f / 30.0
+        } else if f < 648.0 {
+            let x = (f - 600.0) / 48.0
+            dustT = (600.0 + 48.0 * (x - x * x * x + 0.5 * x * x * x * x)) / 30.0
+        } else {
+            dustT = 20.8
+        }
+
+        // viewfinder alpha: f150..162 S3; hard cut to 0 at f426
+        let vf: f32 = 0.0
+        if !r.still_mode && f < 426.0 {
+            vf = S3(P(f, 150.0, 162.0))
+        }
+
+        // LED: 0.18 idle; pulses f174,210,246,282,318,354 (peak 0.80) and f372,390,408 (peak 1.00),
+        // LED = max(0.18, peak*exp(-(f-fb)/5)); 0 from f426.
+        let led: f32 = 0.0
+        if r.still_mode || f >= 426.0 {
+            led = 0.0
+        } else if f < 174.0 {
+            led = 0.18
+        } else {
+            let fb: f32 = 174.0
+            let pk: f32 = 0.80
+            if f >= 408.0 { fb = 408.0; pk = 1.00 }
+            else if f >= 390.0 { fb = 390.0; pk = 1.00 }
+            else if f >= 372.0 { fb = 372.0; pk = 1.00 }
+            else if f >= 354.0 { fb = 354.0; pk = 0.80 }
+            else if f >= 318.0 { fb = 318.0; pk = 0.80 }
+            else if f >= 282.0 { fb = 282.0; pk = 0.80 }
+            else if f >= 246.0 { fb = 246.0; pk = 0.80 }
+            else if f >= 210.0 { fb = 210.0; pk = 0.80 }
+            else { fb = 174.0; pk = 0.80 }
+            let vled = pk * std.f32.exp(-(f - fb) / 5.0)
+            led = std.f32.max(0.18, vled)
+        }
+
+        // flash F(f) f426..f437, else 0
+        let F: f32 = 0.0
+        if !r.still_mode {
+            if f == 426.0 { F = 0.45 }
+            else if f == 427.0 { F = 0.85 }
+            else if f == 428.0 { F = 1.00 }
+            else if f == 429.0 { F = 0.86 }
+            else if f == 430.0 { F = 0.68 }
+            else if f == 431.0 { F = 0.52 }
+            else if f == 432.0 { F = 0.39 }
+            else if f == 433.0 { F = 0.28 }
+            else if f == 434.0 { F = 0.19 }
+            else if f == 435.0 { F = 0.12 }
+            else if f == 436.0 { F = 0.065 }
+            else if f == 437.0 { F = 0.025 }
+            else { F = 0.0 }
+        }
+
+        // pen seconds ps = clamp((f-516)/30, 0, 4.4); 0 in the still pass
+        let ps: f32 = ((f - 516.0) / 30.0).clamp(0.0, 4.4)
+        if r.still_mode { ps = 0.0 }
+
+        let vig = if r.still_mode { 0.0 } else { 0.24 }
+        let grain = if r.still_mode { 0.0 } else { 0.018 }
+
+        if !r.ink_only {
+            let params = bloodshot.gpu.CustomParams.zero()
+                .set(0, t_anim).set(1, kz).set(2, ktx).set(3, kty)
+                .set(4, rc).set(5, g).set(6, sparkA).set(7, steamA)
+                .set(8, dustA).set(9, dustT).set(10, vf).set(11, led)
+                .set(12, F).set(13, vig).set(14, grain).set(15, ps)
+            stage.full_frame(r.shader.stamp(params), t_s)
+        }
+    }
+}
+
+pub fn tzk_scene(still_mode: bool, ink_only: bool, no_card: bool) -> bloodshot.Scene<Rig> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let shaders = bloodshot.gpu.ShaderTable {}
+    let shader = shaders.add(bloodshot.gpu.CustomShaderSpec {
+        id: 0u32
+        name: "tzk_over"
+        entry: "tzk_over"
+        msl: MSL
+        data_map: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/derived/open_atlas.png"
+    })?
+
+    let _ = bloodshot.register_font_face(PT_MONO_TTC, "PTMono-Bold", FACE_MONO)
+    let fonts: Vec<bloodshot.FontSpec> = Vec.with_capacity(1)
+    fonts.push(bloodshot.FontSpec { slot: FACE_MONO, spec: "PTMono-Bold" })
+
+    let images: Vec<bloodshot.ImageSpec> = Vec.with_capacity(30)
+    images.push(bloodshot.ImageSpec { slot: 1u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/bg_room.png" })
+    images.push(bloodshot.ImageSpec { slot: 2u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/table_fg.png" })
+    images.push(bloodshot.ImageSpec { slot: 3u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/table_festive_overlay.png" })
+    images.push(bloodshot.ImageSpec { slot: 4u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/bro_left_calm.png" })
+    images.push(bloodshot.ImageSpec { slot: 5u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/bro_left_glance.png" })
+    images.push(bloodshot.ImageSpec { slot: 6u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/bro_left_pose.png" })
+    images.push(bloodshot.ImageSpec { slot: 7u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/bro_right_calm.png" })
+    images.push(bloodshot.ImageSpec { slot: 8u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/bro_right_glance.png" })
+    images.push(bloodshot.ImageSpec { slot: 9u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/bro_right_pose.png" })
+    images.push(bloodshot.ImageSpec { slot: 10u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/mother_calm.png" })
+    images.push(bloodshot.ImageSpec { slot: 11u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/mother_lookup.png" })
+    images.push(bloodshot.ImageSpec { slot: 12u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/mother_pose.png" })
+    images.push(bloodshot.ImageSpec { slot: 13u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/vladik_boy.png" })
+    images.push(bloodshot.ImageSpec { slot: 14u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/vladik_mid.png" })
+    images.push(bloodshot.ImageSpec { slot: 15u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/vladik_teen.png" })
+    images.push(bloodshot.ImageSpec { slot: 16u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/vladik_teen_hand.png" })
+    images.push(bloodshot.ImageSpec { slot: 17u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/felt_wall_closeup.png" })
+    images.push(bloodshot.ImageSpec { slot: 18u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/clothespin_sprite.png" })
+    images.push(bloodshot.ImageSpec { slot: 19u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/derived/photo_1080.png" })
+    images.push(bloodshot.ImageSpec { slot: 20u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/derived/print_paper.png" })
+    images.push(bloodshot.ImageSpec { slot: 21u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/derived/shadow.png" })
+    if !still_mode {
+        images.push(bloodshot.ImageSpec { slot: 22u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/derived/still_2027.png" })
+    }
+    images.push(bloodshot.ImageSpec { slot: 23u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/derived/backdrop_blur.png" })
+    images.push(bloodshot.ImageSpec { slot: 24u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/derived/glow_soft.png" })
+    images.push(bloodshot.ImageSpec { slot: 25u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/derived/scrim.png" })
+    images.push(bloodshot.ImageSpec { slot: 26u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/derived/twine_strip.png" })
+    images.push(bloodshot.ImageSpec { slot: 27u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/derived/garland.png" })
+    images.push(bloodshot.ImageSpec { slot: 28u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/derived/greet_1.png" })
+    images.push(bloodshot.ImageSpec { slot: 29u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/derived/greet_3.png" })
+    images.push(bloodshot.ImageSpec { slot: 30u32, path: "/Users/vasyapym/Documents/vasyapym-Vault/02_projects/04_videos/2026-12-30-family-new-year/round-2/assets/derived/greet_sign.png" })
+
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Start")
+
+    bloodshot.Scene<Rig> {
+        title: "Тот же кадр"
+        duration_ns: DUR_NS
+        tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec {
+            width_px: bloodshot.EvenPx(W_PX)
+            height_px: bloodshot.EvenPx(H_PX)
+            fps: bloodshot.Fps(FPS)
+            scale: bloodshot.BackingScale.OneX
+            shutter_samples: bloodshot.SubSamples(1u8)
+            shutter_deg: bloodshot.ShutterDeg(0u16)
+        }
+        rig: Rig {
+            shader: shader
+            still_mode: still_mode
+            ink_only: ink_only
+            no_card: no_card
+            x_stamp: 1080.0 - bloodshot.exact_advance(T_STAMP, 69.5, FACE_MONO)
+        }
+        shaders: move shaders
+        fonts: move fonts
+        images: move images
+        audio: []
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        let pass = std.sys.Env.var("TZK_PASS") ?? ""
+        let ink_env = std.sys.Env.var("TZK_INK") ?? ""
+        let nocard_env = std.sys.Env.var("TZK_NOCARD") ?? ""
+        let still_mode = pass == "still"
+        let ink_only = ink_env.len() > 0u64
+        let no_card = nocard_env.len() > 0u64
+        try { bloodshot.run_cli(tzk_scene(still_mode, ink_only, no_card)?) } catch {
+            e => { std.sys.Stdio.eprintln("Tzk: ${e.detail}"); 1u8 }
+        }
+    }
+}
