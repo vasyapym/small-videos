@@ -11,7 +11,7 @@ Reference films in repo: `videos/001-next-please/film.blood`, `videos/002-ticket
 
 ## Commands & measured timings (macOS arm64, 1080×1920)
 - `./scripts/bloodshot setup | build NAME | verify NAME | render NAME out.mp4 --backend ffmpeg --crf 14..17 | qa --frames DIR --fps 30 --audio decoded.wav`.
-- Built binary: `./target/NAME --lint` → `CLEAN (frames, findings, ms)`; `--stills DIR --at f0,f5`; `-o out.mp4 --from f0 --to f10 --backend ffmpeg --crf 16`. Never pass `--preset master|master-10bit|social-x|twitter|web-vp9|draft|previs` (forces 1920×1080@60 or drops audio).
+- Built binary: `./target/NAME --lint` → `CLEAN (frames, findings, ms)`; `--stills DIR --at f0,f5`; `-o out.mp4 --from f0 --to f10 --backend ffmpeg --crf 16`. Never pass `--preset master|master-10bit|social-x|twitter|web-vp9|draft|previs` (forces 1920×1080@60 or drops audio). Bare numbers after `--at` are milliseconds; use `f0,f75,…` for frames.
 - First film build ~118 s (engine relink), incremental film rebuild ~9.5 s; lint ~1 s; 10 stills 0.5 s warm; 10-frame 1080×1920 H.264+AAC ~0.7–0.8 s (~16–18 fps) — encoding dominates, not frame render.
 
 ## Canvas
@@ -25,6 +25,7 @@ spec: bloodshot.CanvasSpec {
 - `BackingScale.OneX` at 1080×1920 → 1 pt = 1 px; default Retina2x would give a 960×540 pt grid at 1920×1080.
 - Frame count ceils: 10 frames at 30 fps needs `duration_ns = 333_333_333u64` (`333_333_334` gives 11).
 - Gates: audio −24..−12 LUFS, true peak ≤ −1.0 dBTP, 0 clipped, first/last 20 ms < −45 dBFS; ≤3 flashes/s. `verify` clean ≠ `qa` clean — run `qa` on the decoded mp4.
+- **Canvas strokes composite above all fills in the same pass**, regardless of call order (probe + full film): any line/curve meant to sit under a later fill must be a filled capsule/polygon, not a canvas stroke. Split fill and stroke groups into separate boxes when fills must occlude strokes.
 
 ## Images & layers (RGBA8 2D compositing)
 ```blood
@@ -57,6 +58,7 @@ stage.full_frame(shader.stamp(params), bloodshot.secs(sample.t_ns))
 - `CustomShaderSpec { id, name, entry, msl, data_map = "", denoise = false }`; `BmCustomUni` exposes `w,h,x0,y0,stride,time_s,params[16]` (+ helpers `bm_to_lin/bm_to_srgb/bm_hash/bm_u01`). `CustomParams.zero().set(i, v)` / `.color/.vec2/.vec4`.
 - `data_map` binds an RGBA8 texture at `texture(0)`; read with `map.read(uint2(col,row))` (0..1 unorm, row 0 top). Without data_map omit the texture param.
 - `half4` full-frame kernels draw the linear HDR plate beneath ink — shader bg + images + text is the natural stack. `uchar4` is BGRA and wraps on top of unlayered art.
+- **`half4` full-frame MSL plate is tone-mapped by default** (`CinemaGrade.none()`): measured gray ramp linear→8-bit sRGB 0→0, 0.1→100, 0.2→133, 0.3→152, 0.4→164, 0.5→174, 0.6→182, 0.7→188, 0.8→194, 0.9→198, 1.0→202; `(0.98,0.96,0.90)`→`(200,200,198)`. Pre-compensate shader inputs against this ramp; vector `ui.Color.srgb` fills/strokes/text are exact sRGB.
 - **`uchar4` + `LayerTransform` gotcha (verified 0.1.1, «Тот же кадр» 2026-12-31).** A full-frame `uchar4` stamp is applied to the base raster *before* `LayerTransform` layers composite, so with all art in layers it renders underneath them (f0 showed only bg_room; unlayered control was exact). Top-over-layers fallback: render the INK pass only as PNG stills (skip the GPU stamp) and apply the kernel 1:1 in a numpy port (float32, BGRA) + FFmpeg. GPU MSL vs the numpy port matched ≤1/255 (only a transient 1-px Voronoi tie seam); numpy compose ≈0.9–1.3 s/frame, 660 frames ≈10–14 min with 6 workers. Keep preflight V1/V2 before any look work.
 
 ## Fonts + Cyrillic text
@@ -72,9 +74,12 @@ let style = bloodshot.TypeStyle.new(92.0, FACE_B, ink).tracking(0.0)
 stage.type_line(mut v, "title", T, bloodshot.StyledTextSpec { x, y, style })
 ```
 - Verified macOS faces: `PTSans-Bold`, `PTSans-Regular`, `PTSans-NarrowBold`, `PTSans-Italic` in `PTSans.ttc`; `PTMono-Bold` in `PTMono.ttc`. `.ttc` `FontSpec.spec` is the PostScript name only.
+- Verified macOS PT faces (`PTSans-Bold/Regular`, `PTMono-Bold`) lack U+2713 ✓ (cmap checked): draw checks as canvas `c.line` polylines; Cyrillic/«»/—/…/·/° are present.
 - **`Stage.type_line` at b5e6d4b takes `StyledTextSpec { x, y, style }`** (old 6-arg calls in `probe_vertical.blood`/`probe_next_fonts.blood` no longer compile). `(x, y)` is the line-box top-left.
 - **`tracking(0.0)` on a registered face.** Nonzero `.tracking()` makes `type_line` use per-glyph fallback advances (~30% too wide in probe). For tracked custom type use `FaceTable.measure`/`exact_char_offsets` + `draw_text_tracked_at`.
+- **Rotated custom-face text** inside a `LayerTransform` can trip `--lint jiggle` (punctuation); keep text layers unrotated or review stills.
 - `register_font_*` only feeds metrics; renderer binds only `Scene.fonts` — missing slot fails capture closed. Wrap custom-face text in `stage.bleed_begin(v)`/`stage.bleed_end(v)` so verifier fallback advance boxes don't flag overflow.
+- `Stage.place_at` signature (0.1.1): `stage.place_at(mut v, key, ui.Rect.new(x, y, w, h))` — 4 args; old 6-number calls are stale.
 
 ## Sound (`MixGraph` + WAV)
 ```blood

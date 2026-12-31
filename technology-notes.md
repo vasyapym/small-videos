@@ -5,6 +5,7 @@ How-to recipes and tool gotchas only. For repo-wide tech inventory, usage weight
 
 ## Bloodshot
 - See [bloodshot-notes.md](bloodshot-notes.md): CLI/version facts, verified 2D image/layer/shader/font/audio API (0.1.1 @ b5e6d4b), gotchas, Python DSP venv; top-over-layers `uchar4` fallback (INK stills + numpy port + FFmpeg, 2026-12-31).
+- `-o out.mp4 --backend ffmpeg --crf 16 --no-audio` rendered 810 frames 1080×1920@30 in ~26 s (~31 fps), H.264 High `yuv420p(tv, bt709)` 30/1; mux with `ffmpeg -i picture.mp4 -i mix.wav -c:v copy -c:a aac -profile:a aac_low -b:a 256k -ar 48000 -ac 2 -movflags +faststart` → 5.9 MB, faststart.
 
 ## Generative assets
 - See [generative-assets-notes.md](generative-assets-notes.md): photo reference → painted layered RGBA kit (Nano Banana 3 high; Python keying/compositing; Apple Vision checks), manifest + likeness proof.
@@ -46,7 +47,7 @@ How-to recipes and tool gotchas only. For repo-wide tech inventory, usage weight
 ## FFmpeg 6 (`~/.local/bin`; 6.0 here, 6.1.1 on the earlier host)
 - Encode: `ffmpeg -framerate 30 -i frames/%04d.jpg -i mix.wav -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -profile:v high -level 4.2 -r 30 -frames:v 900 -c:a aac -b:a 256k -ar 48000 -ac 2 -movflags +faststart out.mp4` (~4 min for 900 frames; 30.000 s; 004 = 34 MB; 780 frames ≈ 19 s render + encode). Do NOT add `-shortest`: with AAC priming it drops the last video frame (780 → 779 at 26.000 s, seen 2026-12-29) — keep `-frames:v N` and check `-count_frames`.
 - Loudness in ffmpeg: single-pass `loudnorm` undershoots on short clips (−19.1 LUFS when targeting −16) — use two-pass with `measured_*` + `linear=true`; follow it with `aformat=sample_rates=48000:channel_layouts=stereo` (not `aresample`).
-- Check: `ffprobe` streams; `-count_frames` (900/780); `-f null -` full decode; `ebur128=peak=true`; raw luma scan `-vf scale=270:480,format=gray -f rawvideo`; `moov` before `mdat`. AAC decode adds priming (1,440,768 samples for 30 s) but edges stay zero.
+- Check: `ffprobe` streams; `-count_frames` (900/780); `-f null -` full decode; `ebur128=peak=true`; raw luma scan `-vf scale=270:480,format=gray -f rawvideo`; `moov` before `mdat`. AAC decode adds priming (1,440,768 samples for 30 s); keep strict-zero gates on the master WAV and report decoded edges honestly: observed AAC pre-echo 0.00093 at 0.120 s (≈−60.6 dBFS) and tail ≈−86 dBFS, with `ebur128` true peak on MP4 ≈0.2 dB above master (keep master ceiling ≤−1.8 dBTP).
 - Cover: `ffmpeg -i frames/0000.jpg -frames:v 1 cover.png` (1080×1920 vertical; 1920×1080 horizontal PNG). Thumb: `sips -z 960 540 -s formatOptions 45` → 540×960 ≤80 KB vertical; horizontal `sips -z 540 960 ...` → 960×540 (or `ffmpeg -vf scale=960:540 -q:v 3`).
 - `atempo` preserves pitch; use ≤1.10.
 
