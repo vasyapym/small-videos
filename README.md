@@ -3,6 +3,7 @@ Short videos made in code and generated media (vertical and horizontal); sources
 <!-- CATALOG:START -->
 | # | Title | Date | Dur | Watch | Source | Note |
 |---:|:---|:---:|---:|:---|:---|:---|
+| 009 | Не по сетке | 2027-01-01 | 30 s | [MP4](https://github.com/vasyapym/small-videos/releases/download/v009-ne-po-setke/ne-po-setke.mp4) · [thumb](videos/009-ne-po-setke/thumb.jpg) | [film.blood](videos/009-ne-po-setke/film.blood) | вертикаль · для Натальи |
 | 008 | Тот же кадр | 2026-12-31 | 22 s | [MP4](https://github.com/vasyapym/small-videos/releases/download/v008-tot-zhe-kadr/tot-zhe-kadr.mp4) · [thumb](videos/008-tot-zhe-kadr/thumb.jpg) | [film.blood](videos/008-tot-zhe-kadr/film.blood) | вертикаль · для семьи |
 | 007 | Главная деталь | 2026-12-30 | 30 s | [MP4](https://github.com/vasyapym/small-videos/releases/download/v007-glavnaya-detal/glavnaya-detal.mp4) · [thumb](videos/007-glavnaya-detal/thumb.jpg) | [film.html](videos/007-glavnaya-detal/film.html) | 16:9 · Трактородеталь Групп |
 | 006 | Нерпа по делу | 2026-12-30 | 26 s | [MP4](https://github.com/vasyapym/small-videos/releases/download/v006-nerpa-2027/nerpa-2027.mp4) · [thumb](videos/006-nerpa-2027/thumb.jpg) | [film.blood](videos/006-nerpa-2027/film.blood) | вертикаль · для Катерины |
