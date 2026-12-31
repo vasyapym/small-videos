@@ -103,6 +103,8 @@ bloodshot.write_wav_i16(MIX_WAV, bounce.buffer)?
 - Local clone `~/Documents/bloodshot-film` can hold untracked stale probe files referencing removed names; `blood load` fails on them. Move the offending `src/examples/...` files aside (then restore), or delete them if your own.
 - TTC font errors appear only at render (`--still` first).
 - **`--lint` false positives on text over images inside layers.** Contrast check samples the theme base behind the run and ignores the image under it (a stamp over cream paper was flagged 50× at real 7:1); clip warnings on breathing/moving images are cleared with `stage.bleed_begin/end` metadata. Raw renders then need `--no-verify`; do not change valid art to silence it.
+- **Contrast audit also ignores custom full-frame `half4` MSL plates** (assumes the dark base under bare text): orange lettering on shader paper still reports `contrast_low`; judge real contrast on stills or add opaque washes, not lint alone.
+- **Lint speed gates** (`BlurStrobeRisk`, `Jump`): unblurred motion >48 px/frame or >~2400 px/s flags; a 1080 px sweep in 0.45 s (~120 px/frame) trips `jump`/`blur_strobe_risk` — lengthen the sweep, add scene motion blur, or document the accepted residual with `--no-verify` (measured luma showed no flash).
 
 ## Python DSP venv (sound.py)
 ```sh
