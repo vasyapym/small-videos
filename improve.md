@@ -11,6 +11,7 @@ Make these improvements directly, commit, and push as you go:
 - **Tool guides (`technology-notes.md`, `bloodshot-notes.md`, `generative-assets-notes.md`)** — highest cumulative value. Add or update verified gotchas, working commands, safe parameter ranges, host quirks, shader/audio/TTS recipes, and QA checks learned during a real build.
 - **Small doc fixes (`playbook.md`, `STACK.md`, `AGENTS.md`, `feedback/README.md`)** — fix wrong or outdated lines, clarify a step you just tripped over, remove superseded text, and update `STACK.md` per `playbook.md` rules.
 - **Light upkeep** — fix broken links or typos; trim notes that no longer match how the repo works.
+- **Raising a doc cap** (`STACK.md`, `NOTES.md`): if trimming still needs room, raise the cap constant in `scripts/sync_readme.py` (and any stated cap in the doc), then report which cap, old → new, and why in your 1-line report.
 
 ## Ask the owner first
 
@@ -19,7 +20,7 @@ Stop and ask before making any change that is structural or a bit dramatic:
 - Changing the film-making process, brief flow, or roles in `playbook.md`.
 - Changing video format, quality gates, file naming, release layout, or folder structure (e.g., moving root docs).
 - Adding new core docs, scripts, automated checks, ledgers, or workflow conventions.
-- Changing `scripts/sync_readme.py` behavior (beyond a tiny bug or link fix) or raising a doc cap (`STACK.md` / `NOTES.md`).
+- Changing `scripts/sync_readme.py` behavior beyond a tiny bug or link fix.
 - Changing or loosening a settled rule (tone default, paid generation gate, orchestrate skill lock, minimal feedback style).
 - Broadly rewriting an existing doc when a targeted edit would do.
 
