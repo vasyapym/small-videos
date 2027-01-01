@@ -11,7 +11,7 @@ Make these improvements directly, commit, and push as you go:
 - **Tool guides (`technology-notes.md`, `bloodshot-notes.md`, `generative-assets-notes.md`)** — highest cumulative value. Add or update verified gotchas, working commands, safe parameter ranges, host quirks, shader/audio/TTS recipes, and QA checks learned during a real build.
 - **Small doc fixes (`playbook.md`, `STACK.md`, `AGENTS.md`, `feedback/README.md`)** — fix wrong or outdated lines, clarify a step you just tripped over, remove superseded text, and update `STACK.md` per `playbook.md` rules.
 - **Light upkeep** — fix broken links or typos; trim notes that no longer match how the repo works.
-- **Raising a doc cap** (`STACK.md`, `NOTES.md`): if trimming still needs room, raise the cap constant in `scripts/sync_readme.py` (and any stated cap in the doc), then report which cap, old → new, and why in your 1-line report.
+- **Raising a doc cap** (`STACK.md`, `NOTES.md`, `humour.md`, `humour-examples.md`): if trimming still needs room, raise the cap constant in `scripts/sync_readme.py` for STACK/NOTES or the cap in the humour file's own header, then report which cap, old → new, and why in your 1-line report.
 
 ## Ask the owner first
 
@@ -32,6 +32,7 @@ When unsure whether a change is too dramatic, treat it as dramatic: finish your 
 - **Selectable tools, proven combos, explicit owner tech preferences** → `STACK.md` (stay within its 4,096 B cap).
 - **Step-by-step film process** → `playbook.md`.
 - **Repo-wide rules** → `AGENTS.md` (keep tiny).
+- **Humour craft and examples** → `humour.md` (tighten from the owner's verified verdicts, within the cap in its header); `humour-examples.md` is owner-led: add, replace or drop entries only on his word.
 - **Per-film log and verdict** → `NOTES.md` and `feedback/<id>-<slug>.md`. Do not leave reusable tool lessons buried only inside a film folder or `NOTES.md`.
 
 ## Keep it light
